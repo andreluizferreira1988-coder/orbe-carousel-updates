@@ -61,7 +61,7 @@ function renderSlides() {
 function coletar() {
   var fmt = $("formato").value.split("x");
   return {
-    versao: "0.22.0",
+    versao: "0.23.0",
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
     orientacao: $("orientacao").value,
@@ -150,7 +150,7 @@ function restaurar() {
     if (!d) return false;
     $("titulo").value = d.titulo || ""; $("modo").value = d.modo || "cilindro";
     $("formato").value = d.formato || "1080x1350"; $("duracao").value = d.duracao || "8";
-    $("animacao").value = d.animacao || "continuo"; $("estilo").value = d.estilo || "apple-claro";
+    $("animacao").value = d.animacao || "continuo"; $("estilo").value = d.estilo || "apple-escuro";
     $("handle").value = d.handle || ""; $("fonte").value = d.fonte || "Arial-BoldMT";
     slides = (d.slides && d.slides.length ? d.slides : []).map(novoSlide);
     return slides.length > 0;
@@ -498,8 +498,8 @@ function loopStage(agora) {
 // Confere version.json no repositorio oficial ao abrir; se houver versao nova,
 // mostra faixa no topo e o botao baixa os arquivos do painel e grava por cima
 // (com backup .bak), pedindo reiniciar o After Effects.
-var CA_VERSION = "0.22.0";
-var CA_DISPLAY = "Alpha 0.22";
+var CA_VERSION = "0.23.0";
+var CA_DISPLAY = "Alpha 0.23";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_UPDATE_URL = "https://raw.githubusercontent.com/" + CA_REPO + "/main/version.json";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/main.js",
@@ -751,11 +751,11 @@ function init() {
   Object.keys(ESTILOS).forEach(function (k) {
     var o = document.createElement("option"); o.value = k; o.textContent = ESTILOS[k].nome; sel.appendChild(o);
   });
-  sel.value = "apple-claro";
+  sel.value = "apple-escuro";
   try {
-    if (!localStorage.getItem("orbe_visual_v3")) {
-      localStorage.setItem("orbe_visual_v3", "1");
-      sel.value = "apple-claro";
+    if (!localStorage.getItem("orbe_visual_v4")) {
+      localStorage.setItem("orbe_visual_v4", "1");
+      sel.value = "apple-escuro";
       if (slides.some(function (sl) { return /SEU PRODUTO|COMEÇA AQUI/i.test(sl.headline + sl.kicker); })) {
         slides = [1,2,3,4,5].map(function (i) { return novoSlide({ headline: "Foto " + i }); });
       }
