@@ -464,7 +464,7 @@ var CARROSSEL = (function () {
         var chao = comp.layers.addSolid(mix(cores.fundo, cores.destaque, 0.08), "Chao reflexivo", W, H, 1, dur);
         chao.threeDLayer = true;
         prop(chao, "ADBE Position").setValue([W / 2, yChao, 0]);
-        tentar(function () { prop(chao, "ADBE Rotate X").setValue(-90); }); } catch (ePos) {}
+        tentar(function () { prop(chao, "ADBE Rotate X").setValue(-90); });
         prop(chao, "ADBE Scale").setValue([260, 260]);
         tentar(function () {
             var g = chao.property("ADBE Material Options Group");
@@ -705,13 +705,13 @@ var CARROSSEL = (function () {
             if (vertical) {
                 try { prop(rig, "ADBE Position").expression = base +
                     "[thisComp.width/2,thisComp.height/2+x,-Math.abs(x)*0.22];";
-                prop(rig, "ADBE Rotate X").expression = } catch (ePos) {}
-                    "clamp(linear(position[1]-thisComp.height/2,-thisComp.height/2,thisComp.height/2,-26,26),-26,26);";
+                prop(rig, "ADBE Rotate X").expression =
+                    "clamp(linear(position[1]-thisComp.height/2,-thisComp.height/2,thisComp.height/2,-26,26),-26,26);"; } catch (eLin) {}
             } else {
                 try { prop(rig, "ADBE Position").expression = base +
                     "[thisComp.width/2+x,thisComp.height/2,-Math.abs(x)*0.22];";
                 prop(rig, "ADBE Rotate Y").expression =
-                    "clamp(linear(position[0]-thisComp.width/2,-thisComp.width/2,thisComp.width/2,26,-26),-26,26);";
+                    "clamp(linear(position[0]-thisComp.width/2,-thisComp.width/2,thisComp.width/2,26,-26),-26,26);"; } catch (eLin2) {}
             }
             if (exponencial) {
                 prop(rig, "ADBE Scale").expression = base +
@@ -792,7 +792,7 @@ var CARROSSEL = (function () {
                 "var u=((" + (i / n) + "+c.effect('Progresso')(1)" +
                 "+c.effect('DeslocamentoInicial')(1)/360+effect('Offset')(1)/360)%1+1)%1;";
             if (formaCaminho === "s") {
-                try { prop(rig, "ADBE Position").expression = base +
+                prop(rig, "ADBE Position").expression = base +
                     "var amp=c.effect('Amplitude')(1);" +
                     "[-" + Math.round(W * 0.18) + "+u*(thisComp.width+" + Math.round(W * 0.36) + ")," +
                     "thisComp.height/2+Math.sin(u*Math.PI*4)*amp];";
@@ -802,7 +802,7 @@ var CARROSSEL = (function () {
                 prop(rig, "ADBE Opacity").expression = base +
                     "clamp(linear(Math.min(u,1-u),0,0.08,0,100),0,100);";
             } else if (formaCaminho === "quadrado") {
-                try { prop(rig, "ADBE Position").expression = base +
+                prop(rig, "ADBE Position").expression = base +
                     "var hw=" + hw + ";var hh=" + hh + ";var cx=thisComp.width/2;var cy=thisComp.height/2;" +
                     "var x,y;" +
                     "if(u<" + f1 + "){x=cx-hw+u/" + f1 + "*2*hw;y=cy-hh;}" +
@@ -812,7 +812,7 @@ var CARROSSEL = (function () {
                 prop(rig, "ADBE Rotate Z").expression = base +
                     "u<" + f1 + "?0:(u<" + f2 + "?90:(u<" + f3 + "?180:270));";
             } else {
-                try { prop(rig, "ADBE Position").expression = base +
+                prop(rig, "ADBE Position").expression = base +
                     "var a=u*Math.PI*2;" +
                     "[thisComp.width/2+Math.sin(a)*" + rx + ",thisComp.height/2-Math.cos(a)*" + ry + "];";
                 prop(rig, "ADBE Rotate Z").expression = base +
