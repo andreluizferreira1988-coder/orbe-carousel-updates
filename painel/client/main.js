@@ -1,14 +1,12 @@
 "use strict";
 var cs = new CSInterface();
 var ESTILOS = {
-  "papel-editorial": { nome: "Papel editorial", fundo: "#f4efe6", texto: "#191713", destaque: "#e4572e" },
-  "dark-cinema":     { nome: "Dark cinema",     fundo: "#101114", texto: "#f5f2ea", destaque: "#c8f542" },
-  "neon-tech":       { nome: "Neon tech",       fundo: "#0b1020", texto: "#eef4ff", destaque: "#38e1ff" },
-  "biblico":         { nome: "Bíblico clássico",fundo: "#f7f0dd", texto: "#3a2c18", destaque: "#b8862b" },
-  "neo-brutalista":  { nome: "Neo-brutalista",  fundo: "#ffe94a", texto: "#111111", destaque: "#ff4d8d" },
-  "minimal":         { nome: "Minimal premium", fundo: "#fafafa", texto: "#161616", destaque: "#6c5ce7" },
-  "roxo-heroi":      { nome: "Roxo herói",      fundo: "#2a1454", texto: "#ffffff", destaque: "#ffcf3f" },
-  "lima":            { nome: "Lima assinatura", fundo: "#eaffd0", texto: "#17240a", destaque: "#58b368" }
+  "apple-claro":  { nome: "Apple claro",  fundo: "#f5f5f7", texto: "#1d1d1f", destaque: "#0071e3" },
+  "apple-escuro": { nome: "Apple escuro", fundo: "#161617", texto: "#f5f5f7", destaque: "#2997ff" },
+  "grafite":      { nome: "Grafite",      fundo: "#2b2b2e", texto: "#f5f5f7", destaque: "#30d158" },
+  "areia":        { nome: "Areia",        fundo: "#f2ede4", texto: "#33302a", destaque: "#c96f2e" },
+  "oceano":       { nome: "Oceano",       fundo: "#0a2540", texto: "#ffffff", destaque: "#64d2ff" },
+  "lima":         { nome: "Lima",         fundo: "#f4f8e8", texto: "#243012", destaque: "#6aa84f" }
 };
 var slides = [];
 var ultimoResultado = null;
@@ -62,7 +60,7 @@ function renderSlides() {
 function coletar() {
   var fmt = $("formato").value.split("x");
   return {
-    versao: "0.20.0",
+    versao: "0.21.0",
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
     orientacao: $("orientacao").value,
@@ -151,7 +149,7 @@ function restaurar() {
     if (!d) return false;
     $("titulo").value = d.titulo || ""; $("modo").value = d.modo || "cilindro";
     $("formato").value = d.formato || "1080x1350"; $("duracao").value = d.duracao || "8";
-    $("animacao").value = d.animacao || "continuo"; $("estilo").value = d.estilo || "dark-cinema";
+    $("animacao").value = d.animacao || "continuo"; $("estilo").value = d.estilo || "apple-claro";
     $("handle").value = d.handle || ""; $("fonte").value = d.fonte || "Arial-BoldMT";
     slides = (d.slides && d.slides.length ? d.slides : []).map(novoSlide);
     return slides.length > 0;
@@ -264,92 +262,34 @@ function imgDoSlide(s) {
     return img;
   } catch (e) { return null; }
 }
+var PASTEIS = [[255,214,224],[255,236,196],[214,240,214],[205,228,255],[230,220,255],[255,222,205],[205,245,240],[240,230,210]];
 function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY) {
-  var cor = cfg.destaque, mat = cfg.material;
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
-  var squash = Math.max(0.18, Math.abs(Math.cos(rotY || 0)));
+  var squash = Math.max(0.25, Math.abs(Math.cos(rotY || 0)));
   ctx.scale(squash, 1);
-  ctx.globalAlpha = 0.3 + 0.7 * prof;
-  // espessura
-  if (cfg.espessura) {
-    ctx.fillStyle = rgba(misturar(cfg.fundo, cor, 0.35), 0.95);
-    rr(ctx, -w / 2 + 7, -h / 2 + 8, w, h, w * 0.09); ctx.fill();
-  }
-  // corpo com degrade de material
-  var g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
-  var topo = mat === "metal" ? misturar(cfg.fundo, [255, 214, 120], 0.4)
-           : mat === "vidro" ? misturar(cfg.fundo, [255, 255, 255], 0.22)
-           : misturar(cfg.fundo, cor, 0.14);
-  g.addColorStop(0, rgba(topo, mat === "vidro" ? 0.88 : 1));
-  g.addColorStop(1, rgba(cfg.fundo, mat === "vidro" ? 0.92 : 1));
-  ctx.fillStyle = g;
-  rr(ctx, -w / 2, -h / 2, w, h, w * 0.09); ctx.fill();
-  ctx.save(); rr(ctx, -w / 2, -h / 2, w, h, w * 0.09); ctx.clip();
+  ctx.globalAlpha = 0.45 + 0.55 * prof;
+  ctx.shadowColor = "rgba(0,0,0,0.18)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
   var img = imgDoSlide(s);
+  ctx.fillStyle = img ? "#ffffff" : rgba(PASTEIS[i % PASTEIS.length], 1);
+  rr(ctx, -w / 2, -h / 2, w, h, Math.min(28, w * 0.12)); ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.save(); rr(ctx, -w / 2, -h / 2, w, h, Math.min(28, w * 0.12)); ctx.clip();
   if (img && img.complete && img.naturalWidth) {
     var esc = Math.max(w / img.naturalWidth, h / img.naturalHeight);
     ctx.drawImage(img, -img.naturalWidth * esc / 2, -img.naturalHeight * esc / 2,
                   img.naturalWidth * esc, img.naturalHeight * esc);
-    var sombra = ctx.createLinearGradient(0, 0, 0, h / 2);
-    sombra.addColorStop(0, "rgba(0,0,0,0)"); sombra.addColorStop(1, "rgba(0,0,0,0.62)");
-    ctx.fillStyle = sombra; ctx.fillRect(-w / 2, 0, w, h / 2);
-  } else {
-    ctx.fillStyle = rgba(cor, 0.16);
-    ctx.beginPath(); ctx.arc(w * 0.34, -h * 0.3, w * 0.42, 0, 7); ctx.fill();
-  }
-  // gloss diagonal vidro/metal
-  if (mat !== "fosco") {
-    var gloss = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
-    gloss.addColorStop(0, "rgba(255,255,255," + (mat === "vidro" ? 0.34 : 0.22) + ")");
-    gloss.addColorStop(0.45, "rgba(255,255,255,0)");
-    ctx.fillStyle = gloss; ctx.fillRect(-w / 2, -h / 2, w, h);
   }
   ctx.restore();
-  ctx.strokeStyle = rgba(mat === "metal" ? [255, 214, 120] : cor, mat === "fosco" ? 0.5 : 0.9);
-  ctx.lineWidth = 2.5;
-  rr(ctx, -w / 2, -h / 2, w, h, w * 0.09); ctx.stroke();
-  // textos (opcionais)
-  if (cfg.textos === false) { ctx.restore(); return; }
-  var margem = w * 0.09, corTxt = img ? [255, 255, 255] : cfg.texto;
-  ctx.textAlign = "left";
-  ctx.fillStyle = rgba(cor, 1);
-  ctx.font = "800 " + Math.max(11, w * 0.11) + "px Arial";
-  ctx.fillText(s.kicker ? s.kicker.toUpperCase().substr(0, 14) : ("0" + (i + 1)), -w / 2 + margem, -h / 2 + h * 0.16);
-  ctx.fillStyle = rgba(corTxt, 1);
-  var tam = Math.max(13, w * 0.115);
-  ctx.font = "800 " + tam + "px Arial";
-  var palavras = String(s.headline || "Headline").split(/\s+/), linhas = [], linha = "";
-  palavras.forEach(function (p) {
-    if ((linha + " " + p).trim().length > 13 && linha) { linhas.push(linha); linha = p; }
-    else linha = (linha + " " + p).trim();
-  });
-  if (linha) linhas.push(linha);
-  linhas.slice(0, 3).forEach(function (l, j) {
-    ctx.fillText(l.toUpperCase(), -w / 2 + margem, h * 0.08 + j * tam * 1.18);
-  });
-  ctx.fillStyle = rgba(cor, 1);
-  rr(ctx, -w / 2 + margem, h / 2 - h * 0.11, w * 0.2, Math.max(5, h * 0.022), 99); ctx.fill();
-  if (cfg.contador) {
-    ctx.textAlign = "right"; ctx.fillStyle = rgba(corTxt, 0.85);
-    ctx.font = "700 " + Math.max(10, w * 0.07) + "px Arial";
-    ctx.fillText((i + 1) + "/" + n, w / 2 - margem, -h / 2 + h * 0.12);
+  if (cfg.textos !== false) {
+    ctx.fillStyle = "rgba(29,29,31,0.75)"; ctx.textAlign = "center";
+    ctx.font = "600 " + Math.max(12, w * 0.09) + "px -apple-system, Arial";
+    ctx.fillText(String(s.headline || ("Foto " + (i + 1))).substr(0, 16), 0, h / 2 - h * 0.08);
   }
   ctx.restore();
 }
 function fundoStage(ctx, W, H, cfg, t) {
   ctx.fillStyle = rgba(cfg.fundo, 1); ctx.fillRect(0, 0, W, H);
-  var blobs = [[0.85, 0.1, cfg.destaque, 0.3], [0.1, 0.35, [120, 80, 255], 0.24],
-               [0.9, 0.85, [255, 120, 60], 0.18], [0.12, 0.92, [56, 225, 255], 0.2]];
-  blobs.forEach(function (b, i) {
-    var x = W * b[0] + Math.sin(t * 0.4 + i * 2) * W * 0.02, y = H * b[1];
-    var g = ctx.createRadialGradient(x, y, 0, x, y, W * 0.55);
-    g.addColorStop(0, rgba(b[2], b[3])); g.addColorStop(1, rgba(b[2], 0));
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  });
-  var vin = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-  vin.addColorStop(0, "rgba(0,0,0,0)"); vin.addColorStop(1, "rgba(0,0,0,0.5)");
-  ctx.fillStyle = vin; ctx.fillRect(0, 0, W, H);
 }
 function cfgStage() {
   return {
@@ -557,8 +497,8 @@ function loopStage(agora) {
 // Confere version.json no repositorio oficial ao abrir; se houver versao nova,
 // mostra faixa no topo e o botao baixa os arquivos do painel e grava por cima
 // (com backup .bak), pedindo reiniciar o After Effects.
-var CA_VERSION = "0.20.0";
-var CA_DISPLAY = "Alpha 0.20";
+var CA_VERSION = "0.21.0";
+var CA_DISPLAY = "Alpha 0.21";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_UPDATE_URL = "https://raw.githubusercontent.com/" + CA_REPO + "/main/version.json";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/main.js",
@@ -810,11 +750,11 @@ function init() {
   Object.keys(ESTILOS).forEach(function (k) {
     var o = document.createElement("option"); o.value = k; o.textContent = ESTILOS[k].nome; sel.appendChild(o);
   });
-  sel.value = "dark-cinema";
+  sel.value = "apple-claro";
   try {
-    if (!localStorage.getItem("orbe_visual_v2")) {
-      localStorage.setItem("orbe_visual_v2", "1");
-      sel.value = "dark-cinema";
+    if (!localStorage.getItem("orbe_visual_v3")) {
+      localStorage.setItem("orbe_visual_v3", "1");
+      sel.value = "apple-claro";
       if (slides.some(function (sl) { return /SEU PRODUTO|COMEÇA AQUI/i.test(sl.headline + sl.kicker); })) {
         slides = [1,2,3,4,5].map(function (i) { return novoSlide({ headline: "Foto " + i }); });
       }
