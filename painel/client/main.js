@@ -62,7 +62,7 @@ function renderSlides() {
 function coletar() {
   var fmt = $("formato").value.split("x");
   return {
-    versao: "0.19.0",
+    versao: "0.20.0",
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
     orientacao: $("orientacao").value,
@@ -557,8 +557,8 @@ function loopStage(agora) {
 // Confere version.json no repositorio oficial ao abrir; se houver versao nova,
 // mostra faixa no topo e o botao baixa os arquivos do painel e grava por cima
 // (com backup .bak), pedindo reiniciar o After Effects.
-var CA_VERSION = "0.19.0";
-var CA_DISPLAY = "Alpha 0.19";
+var CA_VERSION = "0.20.0";
+var CA_DISPLAY = "Alpha 0.20";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_UPDATE_URL = "https://raw.githubusercontent.com/" + CA_REPO + "/main/version.json";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/main.js",
@@ -811,6 +811,15 @@ function init() {
     var o = document.createElement("option"); o.value = k; o.textContent = ESTILOS[k].nome; sel.appendChild(o);
   });
   sel.value = "dark-cinema";
+  try {
+    if (!localStorage.getItem("orbe_visual_v2")) {
+      localStorage.setItem("orbe_visual_v2", "1");
+      sel.value = "dark-cinema";
+      if (slides.some(function (sl) { return /SEU PRODUTO|COMEÇA AQUI/i.test(sl.headline + sl.kicker); })) {
+        slides = [1,2,3,4,5].map(function (i) { return novoSlide({ headline: "Foto " + i }); });
+      }
+    }
+  } catch (eV) {}
   if (!restaurar()) { slides = [novoSlide(), novoSlide(), novoSlide(), novoSlide(), novoSlide()]; }
   aplicarEstilo(); renderSlides();
   sel.addEventListener("change", aplicarEstilo);
