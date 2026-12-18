@@ -1,6 +1,6 @@
 {
-  "name": "Alpha 0.21",
-  "version": "0.21.0",
-  "notes": "ORBE Alpha 0.21: grande atualizacao UI/UX estilo Apple, preview simples e limpo.",
+  "name": "Alpha 0.22",
+  "version": "0.22.0",
+  "notes": "ORBE Alpha 0.22: testes automaticos a cada versao e registro de erro no painel.",
   "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates"
 }
