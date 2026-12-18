@@ -541,10 +541,12 @@ var CARROSSEL = (function () {
             try { prop(base, "ADBE Position").setValue(threeD ? [0, 0, 0] : [0, 0]); } catch (e) {}
             try { prop(base, "ADBE Rotate Z").setValue(0); } catch (e2) {}
         }
-        rig.threeDLayer = !!threeD;
-        var fx = rig.property("ADBE Effect Parade").addProperty("ADBE Slider Control");
-        fx.name = "Offset";
-        fx.property(1).setValue(0);
+        try { rig.threeDLayer = !!threeD; } catch (e3) {}
+        try {
+            var fx = rig.property("ADBE Effect Parade").addProperty("ADBE Slider Control");
+            fx.name = "Offset";
+            fx.property(1).setValue(0);
+        } catch (eFx) {}
         return rig;
     }
     function compAlvo(cfg, pasta, compExistente) {
