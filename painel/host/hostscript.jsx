@@ -364,8 +364,10 @@ var CARROSSEL = (function () {
     function slider(controle, nome, valor) {
         var fx = controle.property("ADBE Effect Parade").addProperty("ADBE Slider Control");
         fx.name = nome;
-        fx.property(1).setValue(valor);
-        return fx.property(1);
+        // addProperty invalida referencias anteriores: readquirir pelo nome
+        var fx2 = controle.property("ADBE Effect Parade").property(nome);
+        fx2.property(1).setValue(valor);
+        return fx2.property(1);
     }
 
     // ---------- Alpha 0.3: visual premium ----------
@@ -462,7 +464,7 @@ var CARROSSEL = (function () {
         var chao = comp.layers.addSolid(mix(cores.fundo, cores.destaque, 0.08), "Chao reflexivo", W, H, 1, dur);
         chao.threeDLayer = true;
         prop(chao, "ADBE Position").setValue([W / 2, yChao, 0]);
-        tentar(function () { prop(chao, "ADBE Rotate X").setValue(-90); });
+        tentar(function () { prop(chao, "ADBE Rotate X").setValue(-90); }); } catch (ePos) {}
         prop(chao, "ADBE Scale").setValue([260, 260]);
         tentar(function () {
             var g = chao.property("ADBE Material Options Group");
@@ -649,11 +651,11 @@ var CARROSSEL = (function () {
                 if (vertical) {
                     try { prop(rig, "ADBE Position").expression = base +
                         "[thisComp.width/2,thisComp.height/2+Math.sin(a)*r,-Math.cos(a)*r];";
-                    prop(rig, "ADBE Rotate X").expression = base + "-(rot+" + (i * passo + extra) + ");";
+                    prop(rig, "ADBE Rotate X").expression = base + "-(rot+" + (i * passo + extra) + ");"; } catch (ePos) {}
                 } else {
                     try { prop(rig, "ADBE Position").expression = base +
                         "[thisComp.width/2+Math.sin(a)*r,thisComp.height/2+inc*4,-Math.cos(a)*r];";
-                    prop(rig, "ADBE Rotate Y").expression = base + "-(rot+" + (i * passo + extra) + ");";
+                    prop(rig, "ADBE Rotate Y").expression = base + "-(rot+" + (i * passo + extra) + ");"; } catch (ePos2) {}
                 }
                 try { prop(rig, "ADBE Scale").expression = base + entradaExpr(cfg, i) +
                     "var f=(Math.cos(a)+1)/2;var eg=c.effect('EscalaGlobal')(1);" +
@@ -665,6 +667,7 @@ var CARROSSEL = (function () {
                     : "clamp(linear(Math.cos(a),-1,1,c.effect('OpacidadeFundo')(1),100),0,100);"); } catch (eOp) {}
             }
         }
+        try { pRot = controle.property('ADBE Effect Parade').property('Rotacao').property(1); } catch (eR) {}
         keyframesGiro(cfg, pRot, dur, n, 360, -1);
         try { comp.openInViewer(); } catch (e2) {}
         return comp;
@@ -702,7 +705,7 @@ var CARROSSEL = (function () {
             if (vertical) {
                 try { prop(rig, "ADBE Position").expression = base +
                     "[thisComp.width/2,thisComp.height/2+x,-Math.abs(x)*0.22];";
-                prop(rig, "ADBE Rotate X").expression =
+                prop(rig, "ADBE Rotate X").expression = } catch (ePos) {}
                     "clamp(linear(position[1]-thisComp.height/2,-thisComp.height/2,thisComp.height/2,-26,26),-26,26);";
             } else {
                 try { prop(rig, "ADBE Position").expression = base +
@@ -763,6 +766,7 @@ var CARROSSEL = (function () {
             prop(rig, "ADBE Scale").expression =
                 "var s=thisComp.layer('CONTROLE').effect('EscalaGlobal')(1);[s,s];";
         }
+        try { pRot = controle.property('ADBE Effect Parade').property('Rotacao').property(1); } catch (eR2) {}
         keyframesGiro(cfg, pRot, dur, n, 360, 1);
         try { comp.openInViewer(); } catch (e) {}
         return comp;
