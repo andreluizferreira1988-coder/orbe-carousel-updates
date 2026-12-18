@@ -61,7 +61,7 @@ function renderSlides() {
 function coletar() {
   var fmt = $("formato").value.split("x");
   return {
-    versao: "0.26.0",
+    versao: "0.27.0",
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
     orientacao: $("orientacao").value,
@@ -333,8 +333,8 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
     ctx.fillText(cfg.handle, W / 2, H * 0.07);
   }
   var ang = anguloAnimado(cfg, t, n);
-  var cardW = Math.min(W * 0.42, H * 0.4), cardH = cardW / 0.8;
-  if (cardH > H * 0.68) { cardH = H * 0.68; cardW = cardH * 0.8; }
+  var cardW = Math.min(W * 0.26, H * 0.34), cardH = cardW / 0.8;
+  if (cardH > H * 0.62) { cardH = H * 0.62; cardW = cardH * 0.8; }
   var itens = [], i, a;
   if (modo === "slides" || modo === "stack") {
     var seg = (t % (cfg.duracao)) / cfg.duracao * n, idx = Math.floor(seg) % n, f = seg - Math.floor(seg);
@@ -500,8 +500,8 @@ function loopStage(agora) {
 // Confere version.json no repositorio oficial ao abrir; se houver versao nova,
 // mostra faixa no topo e o botao baixa os arquivos do painel e grava por cima
 // (com backup .bak), pedindo reiniciar o After Effects.
-var CA_VERSION = "0.26.0";
-var CA_DISPLAY = "Alpha 0.26";
+var CA_VERSION = "0.27.0";
+var CA_DISPLAY = "Alpha 0.27";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_UPDATE_URL = "https://raw.githubusercontent.com/" + CA_REPO + "/main/version.json";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/main.js",
