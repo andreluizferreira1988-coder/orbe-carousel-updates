@@ -943,6 +943,12 @@ var CARROSSEL = (function () {
     var passoAtual = "inicio";
     function criar(json) {
         var cfg = parse(json), avisos = [];
+        var MAPA_MODOS = { coverflow: "linear", curvedwall: "cilindro", orbit: "circular2d",
+                           stack: "slides", esfera: "circular2d", cccylinder: "cilindro" };
+        if (MAPA_MODOS[cfg.modo]) {
+            if (cfg.modo === "cccylinder") { cfg.opcoes = cfg.opcoes || {}; cfg.opcoes.curvatura = 100; }
+            cfg.modoOriginal = cfg.modo; cfg.modo = MAPA_MODOS[cfg.modo];
+        }
         passoAtual = "preparar dados";
         cacheMidia = {};
         cfg._cores = { fundo: hex(cfg.cores.fundo), texto: hex(cfg.cores.texto),

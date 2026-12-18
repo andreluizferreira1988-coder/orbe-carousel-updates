@@ -61,7 +61,7 @@ function renderSlides() {
 function coletar() {
   var fmt = $("formato").value.split("x");
   return {
-    versao: "0.23.0",
+    versao: "0.25.0",
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
     orientacao: $("orientacao").value,
@@ -234,7 +234,9 @@ function gerarPreview() {
 var MODOS_GALERIA = [
   ["cilindro", "Cilindro 3D"], ["hexagono", "Hexágono"], ["linear", "Linear Apple"],
   ["texto3d", "Texto 3D"], ["circular2d", "Circular 2D"], ["exponencial", "Exponencial"],
-  ["caminho", "Caminho"], ["grade", "Grade"], ["slides", "Slides"]
+  ["caminho", "Caminho"], ["grade", "Grade"], ["slides", "Slides"],
+  ["coverflow", "Cover Flow"], ["curvedwall", "Curved Wall"], ["orbit", "Orbit"],
+  ["stack", "Stack"], ["esfera", "Esfera"], ["cccylinder", "CC Cylinder"]
 ];
 var stage = { tocando: true, t0: null, ultimoMini: 0, imgs: {} };
 function hexRgb(h) {
@@ -334,7 +336,7 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
   var cardW = Math.min(W * 0.42, H * 0.4), cardH = cardW / 0.8;
   if (cardH > H * 0.68) { cardH = H * 0.68; cardW = cardH * 0.8; }
   var itens = [], i, a;
-  if (modo === "slides") {
+  if (modo === "slides" || modo === "stack") {
     var seg = (t % (cfg.duracao)) / cfg.duracao * n, idx = Math.floor(seg) % n, f = seg - Math.floor(seg);
     var entrada = Math.min(1, f / 0.22), sp = 1 - Math.pow(1 - entrada, 3) + Math.sin(entrada * Math.PI) * 0.05;
     var w = W * 0.62 * sp, h = w / 0.8;
@@ -363,13 +365,13 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
   for (i = 0; i < n; i++) {
     a = ang + i * Math.PI * 2 / n;
     var prof = (Math.cos(a) + 1) / 2, x, y, esc, rotY = 0, rotZ = 0;
-    if (modo === "cilindro" || modo === "hexagono" || modo === "texto3d") {
+    if (modo === "cilindro" || modo === "hexagono" || modo === "texto3d" || modo === "curvedwall" || modo === "cccylinder") {
       var raioX = W * (modo === "hexagono" ? 0.3 : 0.34), raioY = cfg.vertical ? H * 0.3 : H * 0.045;
       x = cfg.vertical ? W / 2 : W / 2 + Math.sin(a) * raioX;
       y = cfg.vertical ? H / 2 + Math.sin(a) * raioY : H * 0.47 + (1 - prof) * H * 0.03;
       esc = 0.55 + 0.5 * prof; rotY = a;
       if (modo === "texto3d") esc *= 0.92;
-    } else if (modo === "linear" || modo === "exponencial") {
+    } else if (modo === "linear" || modo === "exponencial" || modo === "coverflow") {
       var u = ((i / n + (t % cfg.duracao) / cfg.duracao) % 1 + 1) % 1;
       var dx = (u - 0.5) * W * 1.5;
       x = cfg.vertical ? W / 2 : W / 2 + dx;
@@ -377,7 +379,7 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
       prof = Math.max(0, 1 - Math.abs(u - 0.5) * 2);
       esc = modo === "exponencial" ? 0.35 + Math.pow(2.1, (u - 0.5)) * 0.55 : 0.62 + 0.45 * prof;
       rotY = (u - 0.5) * 0.9;
-    } else if (modo === "circular2d") {
+    } else if (modo === "circular2d" || modo === "orbit" || modo === "esfera") {
       x = W / 2 + Math.sin(a) * Math.min(W, H) * 0.33;
       y = H / 2 - Math.cos(a) * Math.min(W, H) * 0.33;
       esc = 0.62; rotZ = a; prof = 0.75;
@@ -498,8 +500,8 @@ function loopStage(agora) {
 // Confere version.json no repositorio oficial ao abrir; se houver versao nova,
 // mostra faixa no topo e o botao baixa os arquivos do painel e grava por cima
 // (com backup .bak), pedindo reiniciar o After Effects.
-var CA_VERSION = "0.23.0";
-var CA_DISPLAY = "Alpha 0.23";
+var CA_VERSION = "0.25.0";
+var CA_DISPLAY = "Alpha 0.25";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_UPDATE_URL = "https://raw.githubusercontent.com/" + CA_REPO + "/main/version.json";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/main.js",
@@ -797,7 +799,7 @@ function init() {
   $("btnCriar").addEventListener("click", function () {
     var p = coletar();
     if (p.fonteItens !== "selecionadas" && p.slides.length < 2) { status("Preencha a headline (ou a mídia) de pelo menos 2 cards.", "erro"); return; }
-    if (p.fonteItens !== "selecionadas" && (p.modo === "cilindro" || p.modo === "hexagono" || p.modo === "texto3d" || p.modo === "circular2d") && p.slides.length < 3) {
+    if (p.fonteItens !== "selecionadas" && (p.modo === "cilindro" || p.modo === "hexagono" || p.modo === "texto3d" || p.modo === "circular2d" || modo === "orbit" || modo === "esfera") && p.slides.length < 3) {
       status("No anel 3D use pelo menos 3 cards (5 a 8 fica melhor).", "erro"); return;
     }
     if (hostAtual() === "PPRO") { criarViaDynamicLink(p); return; }
