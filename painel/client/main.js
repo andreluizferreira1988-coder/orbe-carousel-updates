@@ -61,7 +61,7 @@ function renderSlides() {
 function coletar() {
   var fmt = $("formato").value.split("x");
   return {
-    versao: "0.33.0",
+    versao: "0.34.0",
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
     orientacao: $("orientacao").value,
@@ -170,7 +170,10 @@ function exemplo() {
 // ---------- Preview animado real (frames PNG da comp via saveFrameToPng) ----------
 var pv = { frames: [], i: 0, tocando: false, timer: null, duracao: 0 };
 function pvFs() {
-  try { return (typeof require === "function") ? require("fs") : null; } catch (e) { return null; }
+  try { if (typeof require === "function") return require("fs"); } catch (e) {}
+  try { if (window.cep_node && window.cep_node.require) return window.cep_node.require("fs"); } catch (e2) {}
+  try { if (window.require) return window.require("fs"); } catch (e3) {}
+  return null;
 }
 function pvMostrar(i) {
   if (!pv.frames.length) return;
@@ -198,7 +201,7 @@ function pvTocar() {
 function gerarPreview() {
   if (!ultimoResultado || !ultimoResultado.renderComps || !ultimoResultado.renderComps.length) return;
   var fs = pvFs();
-  if (!fs) { status("Preview animado precisa do Node do painel (reinstale a Alpha 0.3).", "erro"); return; }
+  if (!fs) { status("Preview animado indisponível neste After Effects.", "erro"); return; }
   $("btnPreview").disabled = true;
   status("Renderizando frames do preview animado no After Effects…");
   chamarHost("CARROSSEL_preview", { comp: ultimoResultado.renderComps[0], frames: 24 }, function (out) {
@@ -500,8 +503,8 @@ function loopStage(agora) {
 // Confere version.json no repositorio oficial ao abrir; se houver versao nova,
 // mostra faixa no topo e o botao baixa os arquivos do painel e grava por cima
 // (com backup .bak), pedindo reiniciar o After Effects.
-var CA_VERSION = "0.33.0";
-var CA_DISPLAY = "Alpha 0.33";
+var CA_VERSION = "0.34.0";
+var CA_DISPLAY = "Alpha 0.34";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_UPDATE_URL = "https://raw.githubusercontent.com/" + CA_REPO + "/main/version.json";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/main.js",
