@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Carrossel Animado AE (nome provisorio) Alpha 0.19 - painel CEP so para After Effects.
+     Plugin SEPARADO do PixelFlow. Node ligado so p/ ler os PNGs do preview animado; sem rede. -->
+<ExtensionManifest Version="9.0" ExtensionBundleId="com.andreferreira.carrosselae" ExtensionBundleVersion="0.19.0"
+                   ExtensionBundleName="ORBE Carousel Studio" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <ExtensionList>
+    <Extension Id="com.andreferreira.carrosselae.panel" Version="0.19.0" />
+  </ExtensionList>
+  <ExecutionEnvironment>
+    <HostList>
+      <!-- After Effects 2022 (22.0) em diante -->
+      <Host Name="AEFT" Version="[22.0,99.9]" />
+      <Host Name="PPRO" Version="[22.0,99.9]" />
+    </HostList>
+    <LocaleList>
+      <Locale Code="All" />
+    </LocaleList>
+    <RequiredRuntimeList>
+      <RequiredRuntime Name="CSXS" Version="9.0" />
+    </RequiredRuntimeList>
+  </ExecutionEnvironment>
+  <DispatchInfoList>
+    <Extension Id="com.andreferreira.carrosselae.panel">
+      <DispatchInfo>
+        <Resources>
+          <MainPath>./client/index.html</MainPath>
+          <ScriptPath>./host/hostscript.jsx</ScriptPath>
+        </Resources>
+        <CEFCommandLine>
+          <Parameter>--enable-nodejs</Parameter>
+          <Parameter>--mixed-context</Parameter>
+        </CEFCommandLine>
+        <Lifecycle>
+          <AutoVisible>true</AutoVisible>
+        </Lifecycle>
+        <UI>
+          <Type>Panel</Type>
+          <Menu>ORBE — Carousel Studio</Menu>
+          <Geometry>
+            <Size>
+              <Height>820</Height>
+              <Width>400</Width>
+            </Size>
+            <MinSize>
+              <Height>560</Height>
+              <Width>320</Width>
+            </MinSize>
+            <MaxSize>
+              <Height>1700</Height>
+              <Width>900</Width>
+            </MaxSize>
+          </Geometry>
+          <Icons>
+            <Icon Type="Normal">./client/icon.png</Icon>
+            <Icon Type="RollOver">./client/icon.png</Icon>
+            <Icon Type="DarkNormal">./client/icon.png</Icon>
+            <Icon Type="DarkRollOver">./client/icon.png</Icon>
+          </Icons>
+        </UI>
+      </DispatchInfo>
+    </Extension>
+  </DispatchInfoList>
+</ExtensionManifest>

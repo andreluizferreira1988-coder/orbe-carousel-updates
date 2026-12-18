@@ -1,0 +1,78 @@
+CARROSSEL ANIMADO - Alpha 0.5 (nome provisorio)
+Plugin separado, so para Adobe After Effects 2022 ou mais novo (Windows).
+
+INSTALAR
+1. Extraia o ZIP inteiro (nao rode de dentro do ZIP).
+2. Feche o After Effects.
+3. Rode Instalar_CarrosselAnimado_Windows.bat e confirme com S.
+4. Abra o After Effects > Janela > Extensoes > Carrossel Animado.
+
+USAR (2 cliques, igual as referencias)
+1. Escolha o MODO:
+   - Cilindro 3D: anel de cards girando (foto/video/texto).
+   - Hexagono 3D: faces encaixadas, raio calculado pelo numero de cards.
+   - Linear / Apple: fileira em loop, centro maior, pontas inclinadas.
+   - Texto 3D: so as headlines girando em anel.
+   - Circular 2D: leque/anel plano (inicio/fim %, alinhar ao centro).
+   - Exponencial: cards crescem/diminuem no fluxo.
+   - Caminho: cards seguindo curva em S, circulo, oval ou quadrado.
+   - Slides separados: videos individuais p/ postar carrossel no Instagram.
+   ITENS: cards do painel OU camadas selecionadas na comp ativa do AE
+   (selecione as camadas, escolha o modo, clique criar - rig na hora,
+   cada item com slider Offset local; opcao rig em nulls p/ animar livre).
+2. Orientacao horizontal ou vertical, formato da comp e do card,
+   espacamento, estilo/cores, movimento (giro continuo ou parar em cada card).
+3. Preencha os cards (kicker, headline, apoio, tag, imagem/video opcional).
+   Botao "Exemplo" preenche 5 cards p/ testar na hora. 5 a 8 cards = melhor anel.
+4. Clique "Criar carrossel no After Effects".
+
+DEPOIS DE CRIAR (tudo editavel, nada travado)
+- Camada CONTROLE: Raio/Rotacao, Deslocamento ou Progresso + EscalaGlobal,
+  EscalaFundo, OpacidadeFundo, Expoente e DeslocamentoInicial. Anime ou ajuste ao vivo; as expressoes sao
+  universais (funcionam em AE em qualquer idioma).
+- Cards sao precomps editaveis ("Card 01..."). Midia fica em "Midia 01...".
+- TROCAR IMAGENS sem refazer: troque os caminhos no painel e clique
+  "Atualizar midias dos cards" (smart update).
+- Verso dos cards: comp "Verso dos cards" aparece quando o card esta de
+  costas, sem texto espelhado. Edite o verso uma vez, vale p/ todos.
+- "Adicionar a fila de render": escolhe a pasta e enfileira em H.264
+  quando o preset existe no seu AE. Confira a fila e clique Renderizar.
+
+LIMITES DESTA ALPHA (me manda print do que quebrar)
+- Ainda nao foi provado no seu After Effects: e a primeira versao.
+- Fonte da headline usa fontes do sistema (Arial etc.); se a fonte nao
+  existir, cai p/ Arial Bold.
+- Espacamento/orientacao/modo valem na criacao: mudou, clica Criar de novo
+  (cria pasta nova, nao apaga a anterior).
+- Video mais curto que a comp entra em loop automatico.
+
+DESINSTALAR
+Desinstalar_CarrosselAnimado_Windows.bat (move p/ backup, nao apaga projeto).
+
+NOVIDADES ALPHA 0.3 - VISUAL PREMIUM + PREVIEW ANIMADO
+- Material dos cards: fosco premium, vidro (liquid glass) ou metal dourado
+- Luz principal + preenchimento, sombra suave, chao reflexivo com brilho
+- Profundidade de campo, motion blur, camera viva, entrada escalonada com spring
+- Card com espessura fisica, borda luminosa, brilho especular e curvatura opcional
+- Fundo mesh gradient + vinheta + grao de filme
+- Render 3D classico (padrao, leve) ou Advanced 3D com environment light
+- PREVIEW ANIMADO REAL no painel: ao criar, o plugin renderiza 24 frames da comp
+  e anima no painel (play/pausa + arrastar). Botao "Gerar preview" refaz quando quiser.
+  Requer: Preferencias > Scripting e Expressoes > "Permitir que scripts gravem
+  arquivos e acessem a rede" ligado (para salvar os frames do preview).
+
+NOVIDADES ALPHA 0.4 - STAGE COM PREVIA ANIMADA (ESTILO PIXELFLOW)
+- Stage no topo do painel: previa animada AO VIVO do modo escolhido, com seus
+  textos, cores, material, reflexo, sombra e foto do card - antes de criar no AE.
+  Mudou texto/cor/material/modo, o Stage muda junto. Botao pausar/tocar.
+- Galeria de modos: 8 miniaturas ANIMADAS (cilindro, hexagono, linear, texto 3D,
+  circular 2D, exponencial, caminho, slides); clique numa e ela vai pro Stage.
+- O preview animado real (frames da comp) continua apos criar, pra conferir o
+  resultado final no After Effects.
+
+NOVIDADES ALPHA 0.5 - ATUALIZACAO AUTOMATICA (IGUAL AO PIXELFLOW)
+- Ao abrir, o painel confere se ha versao nova no GitHub oficial
+  (andreluizferreira1988-coder/carrossel-animado-ae).
+- Se houver, aparece faixa no topo: "Atualizar agora" baixa os arquivos do
+  painel, faz backup .bak e grava por cima. Depois e so reiniciar o AE.
+- Botao "Verificar atualizacao" no fim do painel confere na hora.

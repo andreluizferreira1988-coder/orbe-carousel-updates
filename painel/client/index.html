@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>ORBE — Carousel Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div>
+    <h1>ORBE <span>Carousel Studio</span></h1>
+    <p>After Effects · Alpha 0.19 · nome provisório</p>
+  </div>
+  <span id="hostStatus" class="pill">…</span>
+<span class="pill ok">AE + Premiere</span></header>
+
+
+
+
+<nav id="abas" aria-label="Etapas">
+  <button type="button" data-aba="criar" class="ativa"><span>🎠</span>1 · Criar</button>
+  <button type="button" data-aba="cards"><span>🃏</span>2 · Cards</button>
+  <button type="button" data-aba="finalizar"><span>🎬</span>3 · Finalizar</button>
+  <button type="button" data-aba="correcoes"><span>🛠️</span>Correções</button>
+</nav>
+<div id="updateTop" class="update-top" style="display:none">
+  <b id="updateTopTitle"></b>
+  <p id="updateTopNotes"></p>
+  <div class="row">
+    <button id="btnUpdateNow" class="primary small" type="button">Atualizar agora</button>
+    <button id="btnUpdateTopClose" class="ghost" type="button">Depois</button>
+  </div>
+  <p id="updateTopStatus" class="hint"></p>
+</div>
+<section class="card stage-card" data-aba="criar">
+  <div class="row between">
+    <h2>Stage <span class="muted">prévia animada ao vivo</span></h2>
+    <button id="btnStagePlay" class="ghost" type="button">⏸ Pausar</button>
+  </div>
+  <canvas id="stage" width="640" height="520" aria-label="Prévia animada do carrossel"></canvas>
+  <p class="hint" id="stageHint">Animando com seus textos, cores e material — nada muda no AE até você clicar em criar.</p>
+  <div id="galeriaModos" class="galeria" aria-label="Modos do carrossel com prévia animada"></div>
+</section>
+
+<section class="card" data-aba="criar">
+  <label class="fld"><span>Título do carrossel</span>
+    <input id="titulo" type="text" placeholder="Ex.: 5 erros que travam seu alcance">
+  </label>
+  <label class="fld"><span>Modo do carrossel</span>
+    <select id="modo">
+      <option value="cilindro">Cilindro 3D — anel de cards girando</option>
+      <option value="hexagono">Hexágono 3D — faces encaixadas</option>
+      <option value="linear">Linear / Apple — fileira em loop</option>
+      <option value="texto3d">Texto 3D — palavras em anel</option>
+      <option value="circular2d">Circular 2D — leque / anel plano</option>
+      <option value="exponencial">Exponencial — cresce e diminui no fluxo</option>
+      <option value="caminho">Caminho — cards seguindo uma curva</option>
+      <option value="grade">Grade — fotos em grid animado</option>
+      <option value="slides">Slides animados separados (Instagram)</option>
+    </select>
+  </label>
+  <label class="fld"><span>Itens do carrossel</span>
+    <select id="fonteItens">
+      <option value="painel">Cards criados pelo painel (textos abaixo)</option>
+      <option value="selecionadas">Camadas selecionadas na comp ativa do AE</option>
+    </select>
+  </label>
+  <div class="grid2">
+    <label class="fld"><span>Formato da comp</span>
+      <select id="formato">
+        <option value="1920x1080">16:9 · 1920×1080</option>
+        <option value="1080x1350" selected>4:5 · 1080×1350</option>
+        <option value="1080x1440">3:4 · 1080×1440</option>
+        <option value="1080x1080">1:1 · 1080×1080</option>
+        <option value="1080x1920">Stories/Reels · 1080×1920</option>
+      </select>
+    </label>
+    <label class="fld"><span>Duração</span>
+      <select id="duracao">
+        <option value="4">4 s</option>
+        <option value="6">6 s</option>
+        <option value="8" selected>8 s</option>
+        <option value="10">10 s</option>
+        <option value="12">12 s</option>
+      </select>
+    </label>
+  </div>
+  <div class="grid2">
+    <label class="fld"><span>Estilo</span><select id="estilo"></select></label>
+    <label class="fld"><span>Movimento</span>
+      <select id="animacao">
+        <option value="continuo">Giro contínuo (loop)</option>
+        <option value="paradas">Parar em cada card</option>
+        <option value="cascata">Cascata (só slides)</option>
+        <option value="mascara">Máscara editorial (só slides)</option>
+        <option value="slam">Slam / zoom (só slides)</option>
+        <option value="parallax">Parallax suave (só slides)</option>
+      </select>
+    </label>
+  </div>
+  <div class="grid3 colors">
+    <label class="fld"><span>Fundo</span><input id="corFundo" type="color"></label>
+    <label class="fld"><span>Texto</span><input id="corTexto" type="color"></label>
+    <label class="fld"><span>Destaque</span><input id="corDestaque" type="color"></label>
+  </div>
+  <div class="grid2">
+    <label class="fld"><span>@ no topo</span>
+      <input id="handle" type="text" placeholder="@seuperfil">
+    </label>
+    <label class="fld"><span>Fonte da headline</span>
+      <select id="fonte">
+        <option value="Arial-BoldMT">Arial Bold</option>
+        <option value="Arial-Black">Arial Black</option>
+        <option value="Impact">Impact</option>
+        <option value="Georgia-Bold">Georgia Bold</option>
+        <option value="Verdana-Bold">Verdana Bold</option>
+        <option value="TrebuchetMS-Bold">Trebuchet Bold</option>
+      </select>
+    </label>
+  </div>
+  <div class="grid2">
+    <label class="fld"><span>Formato do card</span>
+      <select id="cardFormato">
+        <option value="0.8">4:5 vertical</option>
+        <option value="1">1:1 quadrado</option>
+        <option value="1.777">16:9 horizontal</option>
+        <option value="0.5625">9:16 vertical</option>
+      </select>
+    </label>
+    <label class="fld"><span>Giro / velocidade</span>
+      <select id="giro">
+        <option value="1">1 volta no loop</option>
+        <option value="2">2 voltas (rápido)</option>
+        <option value="-1">1 volta ao contrário</option>
+      </select>
+    </label>
+  </div>
+  <div class="grid2">
+    <label class="fld"><span>Orientação</span>
+      <select id="orientacao">
+        <option value="horizontal">Horizontal</option>
+        <option value="vertical">Vertical</option>
+      </select>
+    </label>
+    <label class="fld"><span>Espaçamento <output id="espOut">0%</output></span>
+      <input id="espacamento" type="range" min="-40" max="120" step="5" value="0" style="width:100%">
+    </label>
+  </div>
+  <div class="grid2">
+    <label class="fld"><span>Forma do caminho (modo Caminho)</span>
+      <select id="caminhoForma">
+        <option value="s">Ondulado em S</option>
+        <option value="circulo">Círculo</option>
+        <option value="oval">Oval</option>
+        <option value="quadrado">Quadrado</option>
+      </select>
+    </label>
+    <label class="fld"><span>Pausa em cada card <output id="pausaOut">55%</output></span>
+      <input id="pausa" type="range" min="0" max="85" step="5" value="55" style="width:100%">
+    </label>
+  </div>
+  <details>
+    <summary style="cursor:pointer;color:var(--mut);margin-bottom:10px">Controles avançados (viram sliders no CONTROLE)</summary>
+    <div class="grid3">
+      <label class="fld"><span>Escala global %</span><input id="escalaGlobal" type="number" value="100" min="10" max="300"></label>
+      <label class="fld"><span>Escala do fundo %</span><input id="escalaFundo" type="number" value="90" min="10" max="150"></label>
+      <label class="fld"><span>Opacidade fundo %</span><input id="opacidadeFundo" type="number" value="35" min="0" max="100"></label>
+    </div>
+    <div class="grid3">
+      <label class="fld"><span>Inclinação X °</span><input id="inclinacao" type="number" value="-6" min="-60" max="60"></label>
+      <label class="fld"><span>Circular 2D início %</span><input id="inicioPct" type="number" value="0" min="0" max="100"></label>
+      <label class="fld"><span>Circular 2D fim %</span><input id="fimPct" type="number" value="100" min="0" max="100"></label>
+    </div>
+    <div class="checks" style="margin-bottom:10px">
+      <label><input id="optNulls" type="checkbox"> Rig em nulls (item livre p/ animar entrada/saída)</label>
+      <label><input id="optAlinhar" type="checkbox" checked> Circular 2D: alinhar ao centro</label>
+    </div>
+  </details>
+
+  <details open>
+    <summary style="cursor:pointer;color:var(--mut);margin-bottom:10px">Visual premium (Alpha 0.19)</summary>
+    <div class="grid2">
+      <label class="fld"><span>Material dos cards</span>
+        <select id="material">
+          <option value="fosco">Fosco premium</option>
+          <option value="vidro">Vidro (liquid glass)</option>
+          <option value="metal">Metal dourado</option>
+        </select>
+      </label>
+      <label class="fld"><span>Render 3D</span>
+        <select id="render3d">
+          <option value="classico">Clássico + luz/sombra/motion blur</option>
+          <option value="advanced">Advanced 3D (environment light)</option>
+        </select>
+      </label>
+    </div>
+    <label class="fld"><span>Curvatura do card <output id="curvOut">0%</output></span>
+      <input id="curvatura" type="range" min="0" max="100" step="5" value="0" style="width:100%">
+    </label>
+    <div class="checks" style="margin-bottom:10px">
+      <label><input id="optPremium" type="checkbox" checked> Visual premium ligado</label>
+      <label><input id="optSombra" type="checkbox" checked> Sombra suave</label>
+      <label><input id="optReflexo" type="checkbox" checked> Chão reflexivo</label>
+      <label><input id="optDof" type="checkbox" checked> Profundidade de campo</label>
+      <label><input id="optMotionBlur" type="checkbox" checked> Motion blur</label>
+      <label><input id="optEspessura" type="checkbox" checked> Espessura do card</label>
+      <label><input id="optCameraViva" type="checkbox" checked> Câmera viva</label>
+      <label><input id="optGrao" type="checkbox" checked> Grão de filme</label>
+    </div>
+  </details>
+  <div class="checks">
+    <label><input id="optTextos" type="checkbox" checked> Textos nos cards (desligue p/ só fotos)</label>
+    <label><input id="optMoldura" type="checkbox" checked> Moldura nos cards</label>
+    <label><input id="optContador" type="checkbox" checked> Contador 1/5</label>
+    <label><input id="optProgresso" type="checkbox" checked> Barra de progresso</label>
+    <label><input id="optArrasta" type="checkbox" checked> “Arrasta →”</label>
+    <label><input id="optLoop" type="checkbox" checked> Loop perfeito</label>
+    <label><input id="optVerso" type="checkbox" checked> Verso dos cards (cilindro/hexágono)</label>
+  </div>
+</section>
+
+<section class="card" data-aba="cards">
+  <div class="row between">
+    <h2>Slides <span id="qtdSlides" class="muted"></span></h2>
+    <div class="row">
+      <button id="btnExemplo" class="ghost" type="button">Exemplo</button>
+      <button id="btnAdd" class="ghost" type="button">+ Slide</button>
+    </div>
+  </div>
+  <div id="preview" class="preview" aria-label="Prévia dos slides"></div>
+  <div id="slides"></div>
+  <p class="hint">Cada slide vira um card do carrossel. No modo “camadas selecionadas”, selecione as camadas na comp do AE e clique em criar — os textos abaixo são ignorados. Imagem/vídeo é opcional: sem mídia, o card usa número gigante + forma de destaque. 5 a 8 cards funcionam melhor no anel 3D.</p>
+</section>
+
+
+<section class="card" id="previewCard" data-aba="finalizar">
+  <div class="row between">
+    <h2>Preview animado <span class="muted">(frames reais da comp)</span></h2>
+    <button id="btnPreview" class="ghost" type="button" disabled>Gerar preview</button>
+  </div>
+  <div class="pv-anim">
+    <img id="pvAnimImg" alt="Preview animado do carrossel">
+    <p id="pvAnimVazio" class="hint">Crie o carrossel e o preview animado aparece aqui, renderizado do seu After Effects.</p>
+  </div>
+  <div class="row pv-controls">
+    <button id="btnPvPlay" class="ghost" type="button" disabled>⏸ Pausar</button>
+    <input id="pvScrub" type="range" min="0" max="23" step="1" value="0" style="flex:1" disabled>
+    <span id="pvTempo" class="muted"></span>
+  </div>
+</section>
+
+
+<section class="card" data-aba="correcoes">
+  <h2>Correções <small>(só na versão Alpha)</small></h2>
+  <p class="hint">Achou um problema ou teve uma ideia? Manda daqui. Vai com a versão do ORBE e o programa que você está usando, pra gente corrigir rápido.</p>
+  <label class="fld"><span>Tipo</span>
+    <select id="corrTipo">
+      <option value="problema">🐞 Reportar problema</option>
+      <option value="sugestao">💡 Enviar sugestão</option>
+    </select>
+  </label>
+  <label class="fld"><span>O que aconteceu / sua ideia</span>
+    <textarea id="corrTexto" rows="5" placeholder="Ex.: no modo Cilindro com fotos selecionadas deu erro... / seria bom ter um modo..."></textarea>
+  </label>
+  <label class="fld"><span>Seu nome ou @ (opcional)</span>
+    <input id="corrNome" type="text" placeholder="@seuusuario">
+  </label>
+  <button id="btnCorrecao" class="primary" type="button">Enviar</button>
+  <p class="hint" id="corrInfo"></p>
+</section>
+
+<section class="actions">
+  <button id="btnCriar" class="primary" type="button">Criar carrossel</button>
+  <button id="btnRender" class="secondary" type="button" disabled>Adicionar à fila de render</button>
+  <button id="btnAtualizar" class="secondary" type="button" disabled>Atualizar mídias dos cards (troque as imagens e clique)</button>
+  <button id="btnCheckUpdate" class="ghost" type="button">Verificar atualização</button>
+  <details><summary style="cursor:pointer;color:var(--mut);margin:8px 0">Acesso privado de atualização</summary>
+    <label class="fld"><span>Token do GitHub (só seu, fica neste PC)</span>
+      <button id="btnGerarChave" class="ghost" type="button">1 · Gerar minha chave no GitHub</button>
+    <input id="ghToken" type="password" placeholder="github_pat_..."></label>
+  </details>
+  <p id="status" class="status">Preencha e clique em criar. Nada é renderizado sem você mandar.</p>
+</section>
+
+<script src="CSInterface.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
