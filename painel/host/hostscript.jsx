@@ -1174,6 +1174,21 @@ function CARROSSEL_render(json) {
     catch (e) { return CARROSSEL.stringify({ ok: false, message: "Erro no render: " + e.toString() }); }
 }
 
+function CARROSSEL_exportar3D(json) {
+    var comp = app.project.activeItem;
+    if (!comp || !(comp instanceof CompItem)) return JSON.stringify({ ok: false, message: "Abra a comp do carrossel." });
+    var dados = { comp: comp.name, largura: comp.width, altura: comp.height, duracao: comp.duration, camadas: [] };
+    for (var i = 1; i <= comp.numLayers; i++) {
+        var l = comp.layer(i), item = { nome: l.name, tipo: l instanceof CameraLayer ? "camera" : (l.threeDLayer ? "3d" : "2d") };
+        try { item.posicao = l.transform.position.value; } catch (e) {}
+        try { item.rotacao = [l.transform.xRotation.value, l.transform.yRotation.value, l.transform.zRotation.value]; } catch (e2) {}
+        dados.camadas.push(item);
+    }
+    var f = File.saveDialog("Exportar ponte 3D (JSON)", "*.json");
+    if (!f) return JSON.stringify({ ok: false, cancelado: true });
+    f.encoding = "UTF-8"; f.open("w"); f.write(JSON.stringify(dados, null, 2)); f.close();
+    return JSON.stringify({ ok: true, arquivo: f.fsName, camadas: dados.camadas.length });
+}
 function CARROSSEL_preview(json) {
     try { return CARROSSEL.preview(json); }
     catch (e) { return CARROSSEL.stringify({ ok: false, message: "Erro no preview: " + e.toString() }); }
