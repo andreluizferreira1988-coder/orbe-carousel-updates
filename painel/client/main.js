@@ -61,7 +61,7 @@ function renderSlides() {
 function coletar() {
   var fmt = $("formato").value.split("x");
   return {
-    versao: "0.39.0",
+    versao: "0.40.0",
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
     orientacao: $("orientacao").value,
@@ -505,8 +505,8 @@ function loopStage(agora) {
 // Confere version.json no repositorio oficial ao abrir; se houver versao nova,
 // mostra faixa no topo e o botao baixa os arquivos do painel e grava por cima
 // (com backup .bak), pedindo reiniciar o After Effects.
-var CA_VERSION = "0.39.0";
-var CA_DISPLAY = "Alpha 0.39";
+var CA_VERSION = "0.40.0";
+var CA_DISPLAY = "Alpha 0.40";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_UPDATE_URL = "https://raw.githubusercontent.com/" + CA_REPO + "/main/version.json";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/main.js",
@@ -822,6 +822,14 @@ function init() {
         gerarPreview();
       } else status(out.message || "Falhou ao criar.", "erro");
     });
+  });
+  $("btnCriarTexto").addEventListener("click", function () {
+    var palavras = $("textoPalavras").value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
+    if (palavras.length < 3) { status("Escreve pelo menos 3 palavras, uma por linha.", "erro"); return; }
+    var p = coletar(); p.modo = "textcarousel"; p.fonteItens = "painel";
+    p.slides = palavras.map(function (w) { return { headline: w, kicker: "", sub: "", tag: "", imagem: "" }; });
+    status("Criando carrossel de texto…");
+    chamarHost("CARROSSEL_criar", p, function (out) { status(out.ok ? "Carrossel de texto criado na sua comp." : (out.message || "Falhou."), out.ok ? "ok" : "erro"); });
   });
   $("btnExportar3D").addEventListener("click", function () { chamarHost("CARROSSEL_exportar3D", {}, function (out) { status(out.ok ? ("Ponte 3D exportada: " + out.camadas + " camadas.") : (out.message || "Exportação cancelada."), out.ok ? "ok" : "erro"); }); });
   $("btnRender").addEventListener("click", function () {
