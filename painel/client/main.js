@@ -61,7 +61,7 @@ function renderSlides() {
 function coletar() {
   var fmt = $("formato").value.split("x");
   return {
-    versao: "0.37.0",
+    versao: "0.38.0",
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
     orientacao: $("orientacao").value,
@@ -84,10 +84,10 @@ function coletar() {
     cardAspecto: parseFloat($("cardFormato").value),
     estilo: $("estilo").value,
     cores: { fundo: $("corFundo").value, texto: $("corTexto").value, destaque: $("corDestaque").value },
-    handle: $("handle").value.trim(),
+    handle: "",
     fonte: $("fonte").value,
     opcoes: {
-      contador: $("optContador").checked, textos: $("optTextos").checked, progresso: $("optProgresso").checked,
+      contador: false, textos: false, progresso: $("optProgresso").checked,
       arrasta: $("optArrasta").checked, loop: $("optLoop").checked, verso: $("optVerso").checked,
       nulls: $("optNulls").checked, alinharCentro: $("optAlinhar").checked,
       textos: $("optTextos").checked, moldura: $("optMoldura").checked
@@ -304,9 +304,9 @@ function cfgStage() {
     fundo: hexRgb($("corFundo").value), texto: hexRgb($("corTexto").value),
     destaque: hexRgb($("corDestaque").value), material: $("material").value,
     espessura: $("optEspessura").checked, reflexo: $("optReflexo").checked,
-    sombra: $("optSombra").checked, contador: $("optContador").checked, textos: $("optTextos").checked,
+    sombra: $("optSombra").checked, contador: false, textos: false,
     curvatura: parseFloat($("curvatura").value) || 0,
-    handle: $("handle").value.trim(),
+    handle: "",
     animacao: $("animacao").value, pausa: parseFloat($("pausa").value) / 100,
     duracao: parseFloat($("duracao").value) || 8,
     vertical: $("orientacao").value === "vertical",
@@ -505,8 +505,8 @@ function loopStage(agora) {
 // Confere version.json no repositorio oficial ao abrir; se houver versao nova,
 // mostra faixa no topo e o botao baixa os arquivos do painel e grava por cima
 // (com backup .bak), pedindo reiniciar o After Effects.
-var CA_VERSION = "0.37.0";
-var CA_DISPLAY = "Alpha 0.37";
+var CA_VERSION = "0.38.0";
+var CA_DISPLAY = "Alpha 0.38";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_UPDATE_URL = "https://raw.githubusercontent.com/" + CA_REPO + "/main/version.json";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/main.js",
