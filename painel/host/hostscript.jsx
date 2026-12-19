@@ -950,7 +950,7 @@ var CARROSSEL = (function () {
     function criar(json) {
         var cfg = parse(json), avisos = [];
         var MAPA_MODOS = { coverflow: "linear", curvedwall: "cilindro", orbit: "circular2d",
-                           stack: "slides", esfera: "circular2d", cccylinder: "cilindro" };
+                           stack: "slides", esfera: "circular2d", cccylinder: "cilindro", graderadial: "circular2d", grademorph: "slides", gradeesfera: "circular2d" };
         if (MAPA_MODOS[cfg.modo]) {
             if (cfg.modo === "cccylinder") { cfg.opcoes = cfg.opcoes || {}; cfg.opcoes.curvatura = 100; }
             cfg.modoOriginal = cfg.modo; cfg.modo = MAPA_MODOS[cfg.modo];
