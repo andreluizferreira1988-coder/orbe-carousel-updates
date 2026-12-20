@@ -1,5 +1,102 @@
 "use strict";
 var cs = new CSInterface();
+// Variantes do pack: "oficial" | "teste" | "betatester" (trial de 90 dias).
+// A variante e trocada no empacotamento, junto do bundle/titulo no manifest.
+var VARIANTE = "oficial";
+// PENDENCIA: link de contato ainda nao passado pelo Andre. Placeholder
+// configuravel: preencher aqui (so link/botao, nunca numero) antes de
+// distribuir a variante betatester.
+var LINK_CONTATO = "";
+var TRIAL_DIAS = 90;
+// Defesa p/ instalacao antiga atualizada pelo canal: o atualizador das
+// versoes anteriores nao baixava o CSInterface.js, entao o metodo de
+// abrir link pode faltar no cs mesmo com o main.js novo. Completa aqui.
+if (cs && typeof cs.openURLInDefaultBrowser !== "function" &&
+    typeof window !== "undefined" && window.__adobe_cep__ &&
+    typeof window.__adobe_cep__.openURLInDefaultBrowser === "function") {
+  cs.openURLInDefaultBrowser = function (url) {
+    if (!url || !/^https?:\/\//i.test(String(url))) return false;
+    window.__adobe_cep__.openURLInDefaultBrowser(String(url));
+    return true;
+  };
+}
+// Unico caminho de link externo do painel (contato e chave): nunca finge
+// que abriu. Link vazio/invalido/falha viram mensagem clara com codigo,
+// sem mostrar numero nem o endereco do contato na tela.
+function abrirLinkExterno(url, rotulo) {
+  var alvo = String(url || "").trim();
+  if (!alvo) {
+    status("Canal de contato ainda nao configurado nesta versao. " +
+           "Assim que o link for configurado, este botao abre a conversa.",
+           "erro", "CONTATO_NAO_CONFIGURADO");
+    registrar("link", (rotulo || "contato") + " sem link configurado");
+    return false;
+  }
+  if (!/^https:\/\//i.test(alvo)) {
+    status("O link de " + (rotulo || "contato") + " esta invalido nesta versao.",
+           "erro", "LINK_INVALIDO");
+    return false;
+  }
+  try {
+    if (cs && typeof cs.openURLInDefaultBrowser === "function" &&
+        cs.openURLInDefaultBrowser(alvo) !== false) return true;
+  } catch (eLink) {}
+  try {
+    if (typeof window !== "undefined" && window.open &&
+        window.open(alvo, "_blank")) return true;
+  } catch (eJanela) {}
+  status("Nao consegui abrir o link de " + (rotulo || "contato") +
+         " no navegador. Tente de novo; se persistir, copie o diagnostico.",
+         "erro", "LINK_NAO_ABRIU");
+  registrar("link", (rotulo || "contato") + " nao abriu");
+  return false;
+}
+var TRIAL_KEY = "orbeTrialInicio." + VARIANTE;
+var LOG_KEY = "orbeLog." + VARIANTE;
+var PRESETS_KEY = "orbePresets." + VARIANTE;
+var ONBOARDING_KEY = "orbeOnboarding." + VARIANTE + ".v1";
+var MODO_LEVE_KEY = "orbeModoLeve." + VARIANTE;
+var CANAL_BETA_KEY = "orbeCanalBeta." + VARIANTE;
+// Camada de dominio pura (domain.js): regras sem DOM/host, preparacao UXP.
+var DOM = (typeof ORBE_DOMAIN !== "undefined") ? ORBE_DOMAIN : null;
+var modoLeve = false;
+var ultimoCodigoErro = "";
+var hostRecursos = {};
+function debounce(fn, ms) {
+  var timer = null;
+  return function () {
+    var args = arguments, self = this;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function () { timer = null; fn.apply(self, args); }, ms || 180);
+  };
+}
+var ORBE_LOG = [];
+function registrar(evento, detalhe) {
+  try {
+    var det = detalhe ? " " + (DOM ? DOM.sanitizarDiagnostico(detalhe) : detalhe) : "";
+    ORBE_LOG.push(new Date().toISOString() + " " + evento + det);
+    if (ORBE_LOG.length > 40) ORBE_LOG = ORBE_LOG.slice(-40);
+    localStorage.setItem(LOG_KEY, JSON.stringify(ORBE_LOG));
+  } catch (e) {}
+}
+function trialExpirado() {
+  if (VARIANTE !== "betatester") return false;
+  try {
+    var inicio = Number(localStorage.getItem(TRIAL_KEY) || 0);
+    if (!inicio) { localStorage.setItem(TRIAL_KEY, String(Date.now())); return false; }
+    return Date.now() - inicio > TRIAL_DIAS * 24 * 60 * 60 * 1000;
+  } catch (e) { return false; }
+}
+function aplicarTrial() {
+  var expirado = trialExpirado();
+  var box = document.getElementById("trialBox");
+  if (box) box.style.display = expirado ? "block" : "none";
+  ["btnCriar", "btnCriarTexto"].forEach(function (id) {
+    var b = document.getElementById(id);
+    if (b) b.disabled = expirado;
+  });
+  return expirado;
+}
 var ESTILOS = {
   "apple-claro":  { nome: "Apple claro",  fundo: "#f5f5f7", texto: "#1d1d1f", destaque: "#0071e3" },
   "apple-escuro": { nome: "Apple escuro", fundo: "#161617", texto: "#f5f5f7", destaque: "#2997ff" },
@@ -13,15 +110,98 @@ var ultimoResultado = null;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
-function novoSlide(d) {
-  d = d || {};
-  return { kicker: d.kicker || "", headline: d.headline || "", sub: d.sub || "", tag: d.tag || "", imagem: d.imagem || "" };
+var MAX_CARDS = DOM.MAX_CARDS;
+var EXT_FOTO = DOM.EXT_FOTO;
+var EXT_VIDEO = DOM.EXT_VIDEO;
+function extensaoMidia(caminho) { return DOM.extensaoMidia(caminho); }
+function classificarMidia(caminho) { return DOM.classificarMidia(caminho); }
+function nomeArquivo(caminho) { return DOM.nomeArquivo(caminho); }
+function validarMidias(arquivos) { return DOM.validarMidias(arquivos); }
+function novoSlide(d) { return DOM.novoSlide(d); }
+function qtdMidias() {
+  return slides.filter(function (s) { return s.imagem && s.imagem.trim(); }).length;
 }
-function status(msg, tipo) {
-  if (tipo === "erro") { try { localStorage.setItem("orbe_ultimo_erro", new Date().toISOString() + " " + msg); } catch (e) {} }
+// Quantidade automatica (ordem do Andre) mora no dominio puro; aqui so
+// trocamos o estado do painel pelo retorno.
+function aplicarMidias(arquivos, indiceAlvo, modoConjunto) {
+  var r = DOM.aplicarMidias(slides, arquivos, indiceAlvo, modoConjunto);
+  slides = r.slides;
+  return r.resultado;
+}
+function reordenarCard(de, para) {
+  var r = DOM.reordenar(slides, de, para);
+  slides = r.slides;
+  return r.moveu;
+}
+function avisarAplicacao(r, origem) {
+  var partes = [];
+  if (r.aplicadas) {
+    partes.push(r.aplicadas + (r.aplicadas === 1 ? " mídia" : " mídias") + " " + origem +
+                " — agora são " + r.totalCards + " cards (" + r.qtdMidias +
+                (r.qtdMidias === 1 ? " mídia" : " mídias") + ").");
+  }
+  if (r.removidos) partes.push(r.removidos + " card(s) do conjunto anterior saíram para acompanhar a nova quantidade.");
+  if (r.excedentes) partes.push(r.excedentes + " arquivo(s) ficaram de fora: máximo de " + MAX_CARDS + " cards.");
+  if (r.invalidas.length) partes.push("Não entraram: " + r.invalidas.join("; ") + ".");
+  status(partes.join(" ") || "Nenhuma mídia válida.", r.invalidas.length && !r.aplicadas ? "erro" : "ok");
+  registrar("midias", origem + " aplicadas=" + r.aplicadas + " cards=" + r.totalCards);
+}
+function status(msg, tipo, codigo) {
+  if (tipo === "erro") {
+    ultimoCodigoErro = codigo || ultimoCodigoErro || "HOST_ERRO";
+    try { localStorage.setItem("orbe_ultimo_erro",
+      new Date().toISOString() + " [" + ultimoCodigoErro + "] " +
+      DOM.sanitizarDiagnostico(msg)); } catch (e) {}
+    registrar("erro", "[" + ultimoCodigoErro + "] " + String(msg).slice(0, 200));
+  }
   var el = $("status");
+  if (!el) return;
   el.textContent = msg;
   el.className = "status" + (tipo ? " " + tipo : "");
+}
+function hostInfo() {
+  var info = { app: "", versao: "", idioma: "" };
+  try {
+    var env = cs.getHostEnvironment();
+    info.app = env.appName || "";
+    info.versao = env.appVersion || "";
+    info.idioma = env.appLocale || env.appUILocale || "";
+  } catch (e) {}
+  return info;
+}
+function montarDiagnostico() {
+  var h = hostInfo();
+  var ultimoErro = "";
+  try { ultimoErro = localStorage.getItem("orbe_ultimo_erro") || ""; } catch (e) {}
+  var logSalvo = [];
+  try { logSalvo = JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); } catch (e2) {}
+  var linhas = [
+    "ORBE — Carousel Studio " + CA_DISPLAY + " (" + CA_VERSION + ", variante " + VARIANTE + ")",
+    "Programa: " + (h.app || "?") + " " + (h.versao || "?") + " | Idioma: " + (h.idioma || "?"),
+    "Sistema: " + ((navigator && (navigator.platform || navigator.userAgent)) || "?"),
+    "Canal de atualizacao: " + DOM.canalAtual(canalBetaAtivo()) +
+      " | Modo leve: " + (modoLeve ? "sim" : "nao"),
+    "Recursos do host: " + JSON.stringify(hostRecursos || {}),
+    "Trial expirado: " + (trialExpirado() ? "sim" : "nao"),
+    "Ultimo erro: " + (ultimoErro || "-"),
+    "Log (sem nomes de comp/clipe/camada, sem caminhos):"
+  ].concat((ORBE_LOG.length ? ORBE_LOG : logSalvo).slice(-15));
+  return DOM.sanitizarDiagnostico(linhas.join("\n"));
+}
+function copiarDiagnostico() {
+  // Opt-in de verdade: so copia. Nada e enviado automaticamente.
+  var texto = montarDiagnostico();
+  function feito() { status("Diagnóstico copiado. Cole onde for pedir ajuda.", "ok"); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).then(feito, function () { copiarViaTextarea(texto); feito(); });
+  } else { copiarViaTextarea(texto); feito(); }
+}
+function copiarViaTextarea(texto) {
+  var area = document.createElement("textarea");
+  area.value = texto;
+  document.body.appendChild(area); area.select();
+  try { document.execCommand("copy"); } catch (e) {}
+  document.body.removeChild(area);
 }
 function aplicarEstilo() {
   var e = ESTILOS[$("estilo").value];
@@ -31,22 +211,34 @@ function aplicarEstilo() {
 }
 function renderPreview() {
   var f = $("corFundo").value, t = $("corTexto").value, d = $("corDestaque").value;
-  $("qtdSlides").textContent = "(" + slides.length + ")";
+  $("qtdSlides").textContent = "(" + slides.length + " cards · " + qtdMidias() +
+    (qtdMidias() === 1 ? " mídia" : " mídias") + ")";
+  var qm = $("qtdMidias");
+  if (qm) qm.textContent = qtdMidias() + (qtdMidias() === 1 ? " mídia" : " mídias") +
+    " · " + slides.length + " cards";
   $("preview").innerHTML = slides.map(function (s, i) {
     return '<div class="pv" style="background:' + f + ';color:' + t + '">' +
       "<small>" + esc(s.kicker || (i + 1) + "/" + slides.length) + "</small>" +
-      "<b>" + esc(s.headline || "Headline") + "</b>" +
+      "<b>" + esc(s.headline || ("Card " + (i + 1))) + "</b>" +
       '<i style="color:' + d + '">' + esc(s.tag || (i < slides.length - 1 ? "arrasta →" : "salva aí")) + "</i></div>";
   }).join("");
 }
 function renderSlides() {
   $("slides").innerHTML = slides.map(function (s, i) {
+    var tipo = s.imagem ? classificarMidia(s.imagem) : "";
+    var thumb = !s.imagem ? "" :
+      '<div class="midia-thumb">' +
+      (tipo === "foto"
+        ? '<img alt="" src="' + esc(urlArquivo(s.imagem)) + '" onerror="this.style.display=\'none\'">'
+        : '<span class="thumb-vazio" aria-hidden="true">▶</span>') +
+      '<span class="midia-info"><b>' + (tipo === "video" ? "Vídeo" : "Foto") + " · " +
+      esc(nomeArquivo(s.imagem)) + "</b>Solte outra mídia sobre este card para trocar.</span></div>";
     return '<div class="slide" data-i="' + i + '">' +
-      '<div class="slide-head"><b>Card ' + (i + 1) + '</b><span class="sp"></span>' +
-      '<button type="button" data-acao="cima" title="Subir">↑</button>' +
-      '<button type="button" data-acao="baixo" title="Descer">↓</button>' +
+      '<div class="slide-head"><button type="button" class="drag-handle" draggable="true" data-arrastar="' + i + '" title="Arraste para reordenar" aria-label="Arrastar para reordenar">↕</button><b>Card ' + (i + 1) + '</b><span class="sp"></span>' +
+      '<button type="button" data-acao="cima" title="Subir" aria-label="Mover card ' + (i + 1) + ' para cima">↑</button>' +
+      '<button type="button" data-acao="baixo" title="Descer" aria-label="Mover card ' + (i + 1) + ' para baixo">↓</button>' +
       '<button type="button" data-acao="duplicar">Duplicar</button>' +
-      '<button type="button" data-acao="remover">Remover</button></div>' +
+      '<button type="button" data-acao="remover">Remover</button></div>' + thumb +
       '<label class="fld"><span>Kicker (texto pequeno)</span><input type="text" data-campo="kicker" value="' + esc(s.kicker) + '" placeholder="Ex.: PASSO 1"></label>' +
       '<label class="fld"><span>Headline</span><textarea data-campo="headline" placeholder="Frase forte e curta">' + esc(s.headline) + "</textarea></label>" +
       '<label class="fld"><span>Texto de apoio</span><textarea data-campo="sub" placeholder="Uma ou duas linhas">' + esc(s.sub) + "</textarea></label>" +
@@ -60,8 +252,9 @@ function renderSlides() {
 }
 function coletar() {
   var fmt = $("formato").value.split("x");
-  return {
-    versao: "0.46.0",
+  var cfg = {
+    versao: "0.51.0",
+    modoLeve: !!modoLeve,
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
     orientacao: $("orientacao").value,
@@ -84,10 +277,10 @@ function coletar() {
     cardAspecto: parseFloat($("cardFormato").value),
     estilo: $("estilo").value,
     cores: { fundo: $("corFundo").value, texto: $("corTexto").value, destaque: $("corDestaque").value },
-    handle: "",
+    handle: $("handle").value.trim(),
     fonte: $("fonte").value,
     opcoes: {
-      contador: false, textos: false, progresso: $("optProgresso").checked,
+      contador: $("optContador").checked, progresso: $("optProgresso").checked,
       arrasta: $("optArrasta").checked, loop: $("optLoop").checked, verso: $("optVerso").checked,
       nulls: $("optNulls").checked, alinharCentro: $("optAlinhar").checked,
       textos: $("optTextos").checked, moldura: $("optMoldura").checked
@@ -99,6 +292,10 @@ function coletar() {
       dof: $("optDof").checked, motionBlur: $("optMotionBlur").checked,
       espessura: $("optEspessura").checked, cameraViva: $("optCameraViva").checked,
       grao: $("optGrao").checked, entrada: true
+    },
+    midiaOpcoes: {
+      videoDuracao: ($("videoDuracao") || {}).value || "loop",
+      audioVideo: !!($("optAudioVideo") && $("optAudioVideo").checked)
     },
     slides: (function () {
       var fonte = document.getElementById("fonteItens");
@@ -113,48 +310,225 @@ function coletar() {
       return slides.filter(function (s) { return s.headline.trim() || s.imagem.trim(); });
     })()
   };
+  cfg.operacaoId = DOM.operacaoId(cfg);
+  return cfg;
 }
-function chamarHost(fn, payload, cb) {
-  var script = fn + '(decodeURIComponent("' + encodeURIComponent(JSON.stringify(payload || {})) + '"))';
-  cs.evalScript(script, function (res) {
-    var out;
-    try { out = JSON.parse(res); } catch (e) { out = { ok: false, message: String(res || "Sem resposta do After Effects.") }; }
+function chamarHostScript(script, cb, timeoutMs) {
+  var respondeu = false;
+  var timer = null;
+  function responder(out) {
+    if (respondeu) return;
+    respondeu = true;
+    if (timer) clearTimeout(timer);
+    out = DOM.normalizarResposta(out);
+    if (!out.ok && !out.cancelado) registrar("host", out.code);
     cb(out);
-  });
+  }
+  timer = setTimeout(function () {
+    responder({ ok: false, code: "HOST_TIMEOUT",
+                message: DOM.mensagemErro("HOST_TIMEOUT") });
+  }, timeoutMs || 180000);
+  try {
+    cs.evalScript(script, function (res) {
+      var out;
+      try { out = JSON.parse(res); }
+      catch (e) {
+        // Nunca mostrar a resposta crua do host pro cliente.
+        out = { ok: false, code: "HOST_RESPOSTA_INVALIDA",
+                message: DOM.mensagemErro("HOST_RESPOSTA_INVALIDA") };
+      }
+      responder(out);
+    });
+  } catch (eEval) {
+    responder({ ok: false, code: "HOST_INDISPONIVEL",
+                message: DOM.mensagemErro("HOST_INDISPONIVEL") });
+  }
+}
+function chamarHost(fn, payload, cb, timeoutMs) {
+  var script = fn + '(decodeURIComponent("' +
+    encodeURIComponent(JSON.stringify(payload || {})) + '"))';
+  chamarHostScript(script, cb, timeoutMs);
+}
+function configAtual() {
+  var cfg = coletar();
+  cfg.slides = slides.map(novoSlide); // estado cru, inclusive card vazio
+  cfg.formato = $("formato").value;
+  return cfg;
 }
 function salvar() {
-  try {
-    localStorage.setItem("carrosselAE", JSON.stringify({
-      titulo: $("titulo").value, modo: $("modo").value,
-    orientacao: $("orientacao").value,
-    fonteItens: $("fonteItens").value,
-    caminhoForma: $("caminhoForma").value,
-    pausa: parseFloat($("pausa").value) / 100,
-    avancado: {
-      escalaGlobal: parseFloat($("escalaGlobal").value) || 100,
-      escalaFundo: parseFloat($("escalaFundo").value) || 90,
-      opacidadeFundo: parseFloat($("opacidadeFundo").value),
-      inclinacao: parseFloat($("inclinacao").value) || 0,
-      inicioPct: parseFloat($("inicioPct").value) || 0,
-      fimPct: parseFloat($("fimPct").value)
-    },
-    espacamento: parseFloat($("espacamento").value) / 100, formato: $("formato").value,
-      duracao: $("duracao").value, animacao: $("animacao").value, estilo: $("estilo").value,
-      handle: $("handle").value, fonte: $("fonte").value, slides: slides
-    }));
-  } catch (e) {}
+  try { localStorage.setItem("carrosselAE", JSON.stringify(configAtual())); }
+  catch (e) {}
+}
+var salvarDebounced = debounce(salvar, 250);
+var renderPreviewDebounced = debounce(function () { renderPreview(); }, 160);
+function setValor(id, valor) {
+  var el = $(id);
+  if (el && valor !== undefined && valor !== null) el.value = valor;
+}
+function setCheck(id, valor) {
+  var el = $(id);
+  if (el && valor !== undefined) el.checked = !!valor;
+}
+// Aplica uma configuracao (restaurar sessao ou preset) na interface.
+// Preset nao traz midias: as atuais sao preservadas por posicao.
+function aplicarConfig(cfg, preservarMidias) {
+  if (!cfg) return false;
+  var midiasAtuais = slides.map(function (s) { return s.imagem; });
+  setValor("titulo", cfg.titulo); setValor("modo", cfg.modo);
+  setValor("orientacao", cfg.orientacao); setValor("fonteItens", cfg.fonteItens);
+  setValor("caminhoForma", cfg.caminhoForma);
+  if (cfg.pausa !== undefined) setValor("pausa", Math.round(cfg.pausa * 100));
+  if (cfg.espacamento !== undefined) setValor("espacamento", Math.round(cfg.espacamento * 100));
+  setValor("formato", cfg.formato ||
+    (cfg.largura && cfg.altura ? cfg.largura + "x" + cfg.altura : undefined));
+  setValor("duracao", cfg.duracao); setValor("animacao", cfg.animacao);
+  setValor("giro", cfg.giro); setValor("cardFormato", cfg.cardAspecto);
+  setValor("estilo", cfg.estilo); setValor("handle", cfg.handle);
+  setValor("fonte", cfg.fonte);
+  var cores = cfg.cores || {};
+  if (!cores.fundo && ESTILOS[cfg.estilo]) cores = ESTILOS[cfg.estilo];
+  setValor("corFundo", cores.fundo); setValor("corTexto", cores.texto);
+  setValor("corDestaque", cores.destaque);
+  var av = cfg.avancado || {};
+  setValor("escalaGlobal", av.escalaGlobal); setValor("escalaFundo", av.escalaFundo);
+  setValor("opacidadeFundo", av.opacidadeFundo); setValor("inclinacao", av.inclinacao);
+  setValor("inicioPct", av.inicioPct); setValor("fimPct", av.fimPct);
+  var op = cfg.opcoes || {};
+  setCheck("optContador", op.contador); setCheck("optProgresso", op.progresso);
+  setCheck("optArrasta", op.arrasta); setCheck("optLoop", op.loop);
+  setCheck("optVerso", op.verso); setCheck("optNulls", op.nulls);
+  setCheck("optAlinhar", op.alinharCentro); setCheck("optTextos", op.textos);
+  setCheck("optMoldura", op.moldura);
+  var pr = cfg.premium || {};
+  setCheck("optPremium", pr.ativo); setValor("material", pr.material);
+  setValor("render3d", pr.render3d); setValor("curvatura", pr.curvatura);
+  setCheck("optSombra", pr.sombra); setCheck("optReflexo", pr.reflexo);
+  setCheck("optDof", pr.dof); setCheck("optMotionBlur", pr.motionBlur);
+  setCheck("optEspessura", pr.espessura); setCheck("optCameraViva", pr.cameraViva);
+  setCheck("optGrao", pr.grao);
+  var mo = cfg.midiaOpcoes || {};
+  setValor("videoDuracao", mo.videoDuracao); setCheck("optAudioVideo", mo.audioVideo);
+  if (cfg.slides && cfg.slides.length) {
+    slides = cfg.slides.slice(0, MAX_CARDS).map(function (sl, i) {
+      var novo = novoSlide(sl);
+      if (preservarMidias && !novo.imagem && midiasAtuais[i]) {
+        novo.imagem = midiasAtuais[i];
+        novo.tipoMidia = classificarMidia(novo.imagem);
+      }
+      return novo;
+    });
+    while (slides.length < 2) slides.push(novoSlide());
+  }
+  sincronizarGaleria();
+  renderSlides();
+  return true;
 }
 function restaurar() {
   try {
     var d = JSON.parse(localStorage.getItem("carrosselAE") || "null");
     if (!d) return false;
-    $("titulo").value = d.titulo || ""; $("modo").value = d.modo || "cilindro";
-    $("formato").value = d.formato || "1080x1350"; $("duracao").value = d.duracao || "8";
-    $("animacao").value = d.animacao || "continuo"; $("estilo").value = d.estilo || "apple-escuro";
-    $("handle").value = d.handle || ""; $("fonte").value = d.fonte || "Arial-BoldMT";
-    slides = (d.slides && d.slides.length ? d.slides : []).map(novoSlide);
-    return slides.length > 0;
+    // Formato antigo (0.48 e antes) nao tinha todos os campos: aplicarConfig
+    // so mexe no que existe, entao a sessao antiga continua abrindo.
+    return aplicarConfig(d, false) && slides.length > 0;
   } catch (e) { return false; }
+}
+
+// ---------- Presets do usuario (importar/exportar) ----------
+function lerPresets() {
+  try {
+    var lista = JSON.parse(localStorage.getItem(PRESETS_KEY) || "[]");
+    return Array.isArray(lista) ? lista : [];
+  } catch (e) { return []; }
+}
+function gravarPresets(lista) {
+  try { localStorage.setItem(PRESETS_KEY, JSON.stringify(lista)); } catch (e) {}
+}
+function atualizarListaPresets(selecionar) {
+  var sel = $("presetLista");
+  if (!sel) return;
+  var lista = lerPresets();
+  sel.innerHTML = "";
+  if (!lista.length) {
+    var vazio = document.createElement("option");
+    vazio.value = ""; vazio.textContent = "Nenhum preset salvo ainda";
+    sel.appendChild(vazio);
+    return;
+  }
+  lista.forEach(function (pr, i) {
+    var o = document.createElement("option");
+    o.value = String(i); o.textContent = pr.nome || ("Preset " + (i + 1));
+    sel.appendChild(o);
+  });
+  if (selecionar !== undefined) sel.value = String(selecionar);
+}
+function presetSelecionado() {
+  var sel = $("presetLista");
+  var lista = lerPresets();
+  var i = sel ? parseInt(sel.value, 10) : NaN;
+  return (!isNaN(i) && lista[i]) ? { preset: lista[i], indice: i } : null;
+}
+function infoPreset(msg) {
+  var el = $("presetInfo");
+  if (el) el.textContent = msg;
+  status(msg, "ok");
+}
+function salvarPreset() {
+  var nome = ($("presetNome").value || "").trim() ||
+    ($("titulo").value || "").trim() || "Meu preset";
+  var preset = DOM.montarPreset(nome, configAtual());
+  var lista = lerPresets();
+  var existente = -1;
+  lista.forEach(function (pr, i) { if (pr.nome === preset.nome) existente = i; });
+  if (existente >= 0) lista[existente] = preset; else lista.push(preset);
+  gravarPresets(lista);
+  atualizarListaPresets(existente >= 0 ? existente : lista.length - 1);
+  registrar("preset-salvar", "total=" + lista.length);
+  infoPreset("Preset '" + preset.nome + "' salvo neste computador.");
+}
+function aplicarPreset() {
+  var sel = presetSelecionado();
+  if (!sel) { status("Salve um preset primeiro.", "erro", "PRESET_INVALIDO"); return; }
+  var v = DOM.validarPreset(sel.preset);
+  if (!v.ok) { status(v.message, "erro", v.code); return; }
+  aplicarConfig(v.preset.config, true);
+  salvar();
+  infoPreset("Preset '" + v.preset.nome + "' aplicado (mídias atuais preservadas).");
+}
+function excluirPreset() {
+  var sel = presetSelecionado();
+  if (!sel) { status("Nenhum preset para excluir.", "erro", "PRESET_INVALIDO"); return; }
+  var lista = lerPresets();
+  lista.splice(sel.indice, 1);
+  gravarPresets(lista);
+  atualizarListaPresets(0);
+  infoPreset("Preset excluído.");
+}
+function exportarPreset() {
+  var sel = presetSelecionado();
+  var preset = sel ? sel.preset
+    : DOM.montarPreset(($("presetNome").value || "").trim() || "Meu preset", configAtual());
+  var texto = JSON.stringify(preset, null, 2);
+  $("presetTexto").value = texto;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).then(function () {}, function () {});
+  }
+  infoPreset("Preset '" + preset.nome + "' exportado: JSON copiado e no campo abaixo (sem caminhos de mídia).");
+}
+function importarPreset() {
+  var texto = ($("presetTexto").value || "").trim();
+  if (!texto) { status("Cole o JSON do preset no campo e clique em Importar.", "erro", "PRESET_INVALIDO"); return; }
+  var obj;
+  try { obj = JSON.parse(texto); }
+  catch (e) { status(DOM.mensagemErro("PRESET_INVALIDO"), "erro", "PRESET_INVALIDO"); return; }
+  var v = DOM.validarPreset(obj);
+  if (!v.ok) { status(v.message, "erro", v.code); return; }
+  var lista = lerPresets();
+  lista.push(v.preset);
+  gravarPresets(lista);
+  atualizarListaPresets(lista.length - 1);
+  aplicarConfig(v.preset.config, true);
+  salvar();
+  infoPreset("Preset '" + v.preset.nome + "' importado e aplicado.");
 }
 function exemplo() {
   $("titulo").value = "Carrossel 3D de exemplo";
@@ -169,6 +543,13 @@ function exemplo() {
 
 // ---------- Preview animado real (frames PNG da comp via saveFrameToPng) ----------
 var pv = { frames: [], i: 0, tocando: false, timer: null, duracao: 0 };
+var pvCache = DOM.criarCache(2); // frames reais por operacao/comp
+function nodeRequire(nome) {
+  try { if (typeof require === "function") return require(nome); } catch (e) {}
+  try { if (window.cep_node && window.cep_node.require) return window.cep_node.require(nome); } catch (e2) {}
+  try { if (window.require) return window.require(nome); } catch (e3) {}
+  return null;
+}
 function pvFs() {
   try { if (typeof require === "function") return require("fs"); } catch (e) {}
   try { if (window.cep_node && window.cep_node.require) return window.cep_node.require("fs"); } catch (e2) {}
@@ -194,12 +575,26 @@ function pvTocar() {
   if (!pv.frames.length) return;
   pvParar();
   pv.tocando = true;
-  $("btnPvPlay").textContent = "⏸ Pausar";
+  $("btnPvPlay").textContent = "Pausar";
   var passo = Math.max(40, pv.duracao * 1000 / pv.frames.length);
   pv.timer = setInterval(function () { pvMostrar(pv.i + 1); }, passo);
 }
-function gerarPreview() {
+function gerarPreview(forcar) {
   if (!ultimoResultado || !ultimoResultado.renderComps || !ultimoResultado.renderComps.length) return;
+  var chavePv = (ultimoResultado.operacaoId || ultimoResultado.pasta || "") +
+    "|" + ultimoResultado.renderComps[0];
+  if (!forcar) {
+    var emCache = pvCache.get(chavePv);
+    if (emCache && emCache.frames.length) {
+      pv.frames = emCache.frames; pv.duracao = emCache.duracao;
+      $("pvScrub").max = pv.frames.length - 1;
+      $("pvScrub").disabled = false; $("btnPvPlay").disabled = false;
+      pvMostrar(0);
+      if (!modoLeve) pvTocar(); else pvParar();
+      status("Preview animado do cache (" + pv.frames.length + " frames).", "ok");
+      return;
+    }
+  }
   var fs = pvFs();
   if (!fs) { status("Preview animado indisponível neste After Effects.", "erro"); return; }
   $("btnPreview").disabled = true;
@@ -221,10 +616,12 @@ function gerarPreview() {
         pv.frames = prontos.map(function (a) {
           return "data:image/png;base64," + fs.readFileSync(a).toString("base64");
         });
+        pvCache.set(chavePv, { frames: pv.frames, duracao: pv.duracao });
         $("pvScrub").max = pv.frames.length - 1;
         $("pvScrub").disabled = false;
         $("btnPvPlay").disabled = false;
-        pvMostrar(0); pvTocar();
+        pvMostrar(0);
+        if (!modoLeve) pvTocar(); else pvParar();
         status("Preview animado pronto (" + pv.frames.length + " frames reais da comp).", "ok");
       }
     }, 500);
@@ -243,7 +640,8 @@ var MODOS_GALERIA = [
   ["graderadial", "Grade Radial"], ["grademorph", "Grade Morph"], ["gradeesfera", "Grade Esfera"],
   ["screenwall", "Screen Wall"], ["sequenciador", "Sequenciador"], ["textcarousel", "Carrossel de Texto"]
 ];
-var stage = { tocando: true, t0: null, ultimoMini: 0, imgs: {} };
+var stage = { tocando: true, t0: null, ultimoMini: 0, rafId: null };
+var stageImgCache = DOM.criarCache(12);
 function hexRgb(h) {
   h = String(h || "#888888").replace("#", "");
   return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)];
@@ -258,15 +656,27 @@ function rr(ctx, x, y, w, h, r) {
 }
 function imgDoSlide(s) {
   if (!s.imagem) return null;
-  if (stage.imgs[s.imagem]) return stage.imgs[s.imagem];
   var fs = pvFs();
   if (!fs) return null;
   try {
-    var ext = s.imagem.split(".").pop().toLowerCase();
-    if (["png", "jpg", "jpeg", "webp", "gif"].indexOf(ext) < 0) return null;
+    var ext = extensaoMidia(s.imagem);
+    if (EXT_FOTO.indexOf(ext) < 0) return null; // video nunca vira base64 no Stage
+    var agora = Date.now();
+    var emCache = stageImgCache.get(s.imagem);
+    // Revalida tamanho/mtime no maximo a cada 2s (nada de stat por frame):
+    // trocou o arquivo, a previa troca junto em ate 2s.
+    if (emCache && agora - emCache.verificadoEm < 2000) return emCache.img;
+    var st = fs.statSync(s.imagem);
+    if (st.size > 25 * 1024 * 1024) return null;
+    var chave = st.size + "|" + (st.mtimeMs || 0);
+    if (emCache && emCache.chave === chave) {
+      emCache.verificadoEm = agora;
+      return emCache.img;
+    }
     var img = new Image();
-    img.src = "data:image/" + (ext === "jpg" ? "jpeg" : ext) + ";base64," + fs.readFileSync(s.imagem).toString("base64");
-    stage.imgs[s.imagem] = img;
+    img.src = "data:image/" + (ext === "jpg" ? "jpeg" : ext) + ";base64," +
+      fs.readFileSync(s.imagem).toString("base64");
+    stageImgCache.set(s.imagem, { img: img, chave: chave, verificadoEm: agora });
     return img;
   } catch (e) { return null; }
 }
@@ -299,20 +709,28 @@ function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY) {
 function fundoStage(ctx, W, H, cfg, t) {
   ctx.fillStyle = rgba(cfg.fundo, 1); ctx.fillRect(0, 0, W, H);
 }
+var cfgStageCache = { quando: 0, cfg: null };
 function cfgStage() {
-  return {
+  var agora = Date.now();
+  if (cfgStageCache.cfg && agora - cfgStageCache.quando < 200) {
+    return cfgStageCache.cfg;
+  }
+  var cfg = {
     fundo: hexRgb($("corFundo").value), texto: hexRgb($("corTexto").value),
     destaque: hexRgb($("corDestaque").value), material: $("material").value,
     espessura: $("optEspessura").checked, reflexo: $("optReflexo").checked,
-    sombra: $("optSombra").checked, contador: false, textos: false,
+    sombra: $("optSombra").checked, contador: $("optContador").checked,
+    textos: $("optTextos").checked,
     curvatura: parseFloat($("curvatura").value) || 0,
-    handle: "",
+    handle: $("handle").value.trim(),
     animacao: $("animacao").value, pausa: parseFloat($("pausa").value) / 100,
     duracao: parseFloat($("duracao").value) || 8,
     vertical: $("orientacao").value === "vertical",
     caminhoForma: $("caminhoForma").value,
     slides: slides.filter(function (s) { return s.headline.trim() || s.imagem.trim(); })
   };
+  cfgStageCache = { quando: agora, cfg: cfg };
+  return cfg;
 }
 function anguloAnimado(cfg, t, n) {
   var ciclo = (t % cfg.duracao) / cfg.duracao;
@@ -445,13 +863,14 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
 function montarGaleria() {
   var gal = $("galeriaModos");
   gal.innerHTML = MODOS_GALERIA.map(function (m) {
-    return '<div class="gal-item" data-modo="' + m[0] + '"><canvas width="220" height="170"></canvas><span>' + m[1] + "</span></div>";
+    return '<button type="button" class="gal-item" data-modo="' + m[0] +
+      '" aria-label="Usar modo ' + m[1] + '"><canvas width="220" height="170" aria-hidden="true"></canvas><span>' + m[1] + "</span></button>";
   }).join("");
   gal.addEventListener("click", function (ev) {
     var item = ev.target.closest(".gal-item");
     if (!item) return;
     $("modo").value = item.dataset.modo;
-    sincronizarGaleria(); salvar();
+    sincronizarGaleria(); salvar(); desenharStageEstatico();
     status("Modo " + item.querySelector("span").textContent + " no Stage. Clique em criar quando gostar.");
   });
   sincronizarGaleria();
@@ -462,26 +881,33 @@ function sincronizarGaleria() {
     el.className = "gal-item" + (el.dataset.modo === modo ? " ativo" : "");
   });
 }
-function loopStage(agora) {
-  requestAnimationFrame(loopStage);
-  setInterval(function () {
+// Polling da selecao: UM intervalo so, folgado, pausado com painel oculto,
+// so quando a fonte e "selecionadas" e so reagindo se mudou de verdade.
+var selecaoTimer = null, selecaoEmVoo = false, selecaoAssinatura = "";
+function iniciarPollingSelecao() {
+  if (selecaoTimer) return;
+  selecaoTimer = setInterval(function () {
+    if (document.hidden || selecaoEmVoo || modoLeve) return;
     if (hostAtual() !== "AEFT") return;
-    cs.evalScript("CARROSSEL_selecao()", function (res) {
-      try {
-        var out = JSON.parse(res);
-        if (out.ok && out.total !== stage.selecaoTotal) {
-          stage.selecaoTotal = out.total;
-          stage.selecaoNomes = out.nomes || [];
-          if ($("fonteItens").value === "selecionadas" && out.total >= 2) {
-            status(out.total + " fotos selecionadas — Stage atualizado com essa quantidade.");
-          }
-        }
-      } catch (e) {}
+    var fonte = $("fonteItens");
+    if (!fonte || fonte.value !== "selecionadas") return;
+    selecaoEmVoo = true;
+    chamarHost("CARROSSEL_selecao", {}, function (out) {
+      selecaoEmVoo = false;
+      if (!out.ok) return;
+      var assinatura = out.total + "|" + (out.nomes || []).join("|");
+      if (assinatura === selecaoAssinatura) return;
+      selecaoAssinatura = assinatura;
+      stage.selecaoTotal = out.total;
+      stage.selecaoNomes = out.nomes || [];
+      if (out.total >= 2) {
+        status(out.total + " camadas selecionadas — Stage atualizado com essa quantidade.");
+      }
     });
-  }, 2000);
-  if (!stage.tocando) return;
-  if (stage.t0 === null) stage.t0 = agora;
-  var t = (agora - stage.t0) / 1000;
+  }, 2500);
+}
+function desenharStage(agora) {
+  var t = stage.t0 === null ? 0 : (agora - stage.t0) / 1000;
   var cfg = cfgStage();
   var cv = $("stage");
   try {
@@ -490,36 +916,89 @@ function loopStage(agora) {
     var ctxE = cv.getContext("2d");
     ctxE.fillStyle = "#181a20"; ctxE.fillRect(0, 0, cv.width, cv.height);
     ctxE.fillStyle = "#f5f2ea"; ctxE.font = "600 22px sans-serif"; ctxE.textAlign = "center";
-    ctxE.fillText("Preview tropecou: " + eStage.message, cv.width / 2, cv.height / 2);
+    ctxE.fillText("Prévia tropeçou. Copie o diagnóstico se persistir.", cv.width / 2, cv.height / 2);
+    registrar("stage-erro", String(eStage && eStage.message || eStage).slice(0, 120));
   }
-  if (agora - stage.ultimoMini > 90) { // miniaturas a ~11fps
+  return { t: t, cfg: cfg };
+}
+function loopStage(agora) {
+  if (modoLeve) { stage.rafId = null; return; } // sem rAF girando a toa
+  stage.rafId = requestAnimationFrame(loopStage);
+  if (document.hidden || !stage.tocando) return;
+  if (stage.t0 === null) stage.t0 = agora;
+  var desenho = desenharStage(agora);
+  if (agora - stage.ultimoMini > 120) { // miniaturas a ~8fps
     stage.ultimoMini = agora;
     Array.prototype.forEach.call(document.querySelectorAll(".gal-item"), function (el) {
       var c = el.querySelector("canvas");
-      desenharCena(c.getContext("2d"), c.width, c.height, el.dataset.modo, t, cfg, true);
+      desenharCena(c.getContext("2d"), c.width, c.height, el.dataset.modo, desenho.t, desenho.cfg, true);
     });
   }
+}
+var desenharStageEstatico = debounce(function () {
+  if (!modoLeve && stage.tocando) return; // loop animado ja desenha
+  desenharStage(stage.t0 === null ? 0 : performance.now());
+}, 200);
+function aplicarModoLeve(ligado, avisar) {
+  modoLeve = !!ligado;
+  try { localStorage.setItem(MODO_LEVE_KEY, modoLeve ? "1" : "0"); } catch (e) {}
+  var chk = $("optModoLeve");
+  if (chk) chk.checked = modoLeve;
+  if (document.body && document.body.classList) {
+    document.body.classList[modoLeve ? "add" : "remove"]("modo-leve");
+  }
+  if (modoLeve) {
+    pvParar();
+    desenharStageEstatico();
+    if (avisar) status("Modo leve ligado: Stage parado, sem monitoramento de seleção e sem miniaturas animadas.", "ok");
+  } else {
+    stage.t0 = null;
+    if (!stage.rafId && typeof requestAnimationFrame === "function") {
+      stage.rafId = requestAnimationFrame(loopStage);
+    }
+    if (avisar) status("Modo leve desligado: prévia animada de volta.", "ok");
+  }
+  registrar("modo-leve", modoLeve ? "ligado" : "desligado");
 }
 
 // ---------- Atualizacao automatica (mesma interligacao do PixelFlow) ----------
 // Confere version.json no repositorio oficial ao abrir; se houver versao nova,
-// mostra faixa no topo e o botao baixa os arquivos do painel e grava por cima
-// (com backup .bak), pedindo reiniciar o After Effects.
-var CA_VERSION = "0.46.0";
-var CA_DISPLAY = "Alpha 0.46";
+// mostra faixa no topo e o botao baixa os arquivos do painel, confere o
+// SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
+// coisa, faz backup fora de CEP/extensions e troca com rollback.
+var CA_VERSION = "0.51.0";
+var CA_DISPLAY = "Alpha 0.51";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
-var CA_UPDATE_URL = "https://raw.githubusercontent.com/" + CA_REPO + "/main/version.json";
-var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/main.js",
-                   "client/style.css", "host/hostscript.jsx"];
-function caNewer(a, b) {
-  var pa = String(a).split("."), pb = String(b).split("."), i;
-  for (i = 0; i < 3; i++) {
-    var na = parseInt(pa[i] || "0", 10), nb = parseInt(pb[i] || "0", 10);
-    if (na > nb) return true;
-    if (na < nb) return false;
-  }
-  return false;
+var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/CSInterface.js",
+                   "client/domain.js", "client/main.js", "client/style.css",
+                   "host/hostscript.jsx"];
+function canalBetaAtivo() {
+  try { return localStorage.getItem(CANAL_BETA_KEY) === "1"; } catch (e) { return false; }
 }
+function caUpdateUrl() {
+  // Beta so com opt-in: sem marcar a caixa, o painel nem pede o arquivo beta.
+  var arquivo = DOM.CANAIS[DOM.canalAtual(canalBetaAtivo())].arquivo;
+  return "https://raw.githubusercontent.com/" + CA_REPO + "/main/" + arquivo;
+}
+function renderChangelog(notasCanal, versaoCanal) {
+  var box = $("changelog");
+  if (!box) return;
+  var html = "";
+  if (notasCanal && notasCanal.length) {
+    html += "<h4>" + esc(versaoCanal || "Versão nova") + " (canal)</h4><ul>" +
+      notasCanal.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>";
+  }
+  html += DOM.CHANGELOG.map(function (item) {
+    return "<h4>" + esc(item.versao) + "</h4><ul>" +
+      item.notas.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>";
+  }).join("");
+  box.innerHTML = html;
+  var info = $("canalInfo");
+  if (info) info.textContent = "Canal atual: " +
+    DOM.CANAIS[DOM.canalAtual(canalBetaAtivo())].rotulo +
+    " · instalada: " + CA_DISPLAY + ".";
+}
+function caNewer(a, b) { return DOM.versaoMaior(a, b); }
 function caToken() {
   try { return localStorage.getItem("carrossel_gh_token") || ""; } catch (e) { return ""; }
 }
@@ -544,6 +1023,32 @@ function caFetch(url, ms) {
     }, function (e) { clearTimeout(timer); throw e; });
   }
   return fetch(alvo, opts);
+}
+function caSha256(txt) {
+  var crypto = nodeRequire("crypto");
+  if (!crypto || !crypto.createHash) return "";
+  return crypto.createHash("sha256").update(String(txt), "utf8").digest("hex");
+}
+// Integridade: o version.json da release precisa trazer "sha256" com o hash
+// de cada arquivo do painel (gerar com gerar-sha256-atualizacao.js). Sem hash
+// ou com hash divergente, a atualizacao e recusada antes de gravar nada.
+function caHashConfere(info, baixados) {
+  var mapa = info && info.sha256;
+  if (!mapa || typeof mapa !== "object") return "version.json sem mapa sha256";
+  for (var i = 0; i < CA_ARQUIVOS.length; i++) {
+    var rel = CA_ARQUIVOS[i];
+    var esperado = String(mapa[rel] || "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(esperado)) return "sha256 ausente ou invalido: " + rel;
+    var obtido = caSha256(baixados[rel]);
+    if (!obtido) return "crypto indisponivel no painel";
+    if (obtido !== esperado) return "sha256 nao confere: " + rel;
+  }
+  return "";
+}
+function caForaDeExtensions(p) {
+  var n = String(p || "").replace(/\\/g, "/").toLowerCase();
+  return n.indexOf("/cep/extensions/") < 0 &&
+    n.slice(-"/cep/extensions".length) !== "/cep/extensions";
 }
 function caSafeUrl(url) {
   // So baixa do repositorio oficial; version.json adulterado nao manda o
@@ -584,28 +1089,107 @@ function caAutoUpdate(info) {
     if (baixados["client/main.js"].indexOf("CARROSSEL") < 0 ||
         baixados["host/hostscript.jsx"].indexOf("CARROSSEL_criar") < 0 ||
         baixados["CSXS/manifest.xml"].indexOf("com.andreferreira.carrosselae") < 0) {
-      st.textContent = "Arquivos baixados não conferem. Nada foi alterado.";
+      st.textContent = "Arquivos baixados nao conferem. Nada foi alterado.";
       return;
     }
-    try {
-      CA_ARQUIVOS.forEach(function (rel) {
-        var dest = extPath + "/" + rel;
-        try { if (fs.existsSync(dest)) fs.copyFileSync(dest, dest + ".bak"); } catch (eB) {}
-        fs.writeFileSync(dest, baixados[rel], "utf8");
-      });
-      try { localStorage.setItem("carrossel_pending_update", info.version); } catch (eP) {}
-      st.textContent = "Atualizado para " + (info.name || info.version) +
-        "! FECHE e REINICIE o After Effects para a nova versão entrar.";
-      status("Atualização instalada. Reinicie o After Effects.", "ok");
-    } catch (e) {
-      st.textContent = "Não consegui gravar a atualização (" + e.message + "). Baixe o instalador no GitHub.";
-      if (info.page && cs.openURLInDefaultBrowser) cs.openURLInDefaultBrowser(info.page);
+    // Hash antes de qualquer gravacao: download adulterado/corrompido ou
+    // version.json sem sha256 nao toca na instalacao atual.
+    var erroHash = caHashConfere(info, baixados);
+    if (erroHash) {
+      registrar("update-erro", "integridade: " + erroHash);
+      st.textContent = "Atualizacao recusada: conferencia de integridade falhou (" +
+        erroHash + "). Nada foi alterado.";
+      return;
     }
+    var os = nodeRequire("os"), path = nodeRequire("path");
+    if (!os || !path) { st.textContent = "Atualizacao automatica indisponivel neste painel."; return; }
+    var carimbo = String(Date.now());
+    // Staging e backup FORA das pastas CEP/extensions: copia dentro de
+    // extensions continua sendo plugin carregavel pelo host.
+    var staging = path.join(os.tmpdir(), "orbe-update-" + carimbo);
+    var baseBackup = process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "ORBE", "backups")
+      : path.join(os.homedir(), ".orbe", "backups");
+    var backup = path.join(baseBackup, carimbo);
+    // %TEMP%/backup validados: staging tem de estar sob o tmp do sistema e
+    // nenhum dos dois pode cair dentro de CEP/extensions.
+    var tmpReal = path.resolve(os.tmpdir());
+    if (path.resolve(staging).indexOf(tmpReal + path.sep) !== 0 ||
+        !caForaDeExtensions(staging) || !caForaDeExtensions(backup)) {
+      registrar("update-erro", "staging/backup fora do lugar seguro");
+      st.textContent = "Atualizacao recusada: pasta temporaria/backup insegura. Nada foi alterado.";
+      return;
+    }
+    function garantirPasta(dir) { fs.mkdirSync(dir, { recursive: true }); }
+    function limparStaging() {
+      try {
+        if (path.basename(staging).indexOf("orbe-update-") === 0 &&
+            fs.rmSync) fs.rmSync(staging, { recursive: true, force: true });
+      } catch (eLimpa) {}
+    }
+    try {
+      // 1) grava tudo no staging e le de volta conferindo
+      CA_ARQUIVOS.forEach(function (rel) {
+        var dest = path.join(staging, rel);
+        garantirPasta(path.dirname(dest));
+        fs.writeFileSync(dest, baixados[rel], "utf8");
+        if (fs.readFileSync(dest, "utf8") !== baixados[rel]) {
+          throw new Error("conferencia falhou em " + rel);
+        }
+      });
+      // 2) backup da versao atual fora de extensions
+      CA_ARQUIVOS.forEach(function (rel) {
+        var atual = path.join(extPath, rel);
+        if (fs.existsSync(atual)) {
+          var copia = path.join(backup, rel);
+          garantirPasta(path.dirname(copia));
+          fs.copyFileSync(atual, copia);
+        }
+      });
+      // 3) troca: renomeia staging por cima, arquivo a arquivo; se falhar
+      //    no meio, restaura o backup inteiro (rollback).
+      try {
+        CA_ARQUIVOS.forEach(function (rel) {
+          var dest = path.join(extPath, rel);
+          garantirPasta(path.dirname(dest));
+          var tmp = dest + ".novo-" + carimbo;
+          fs.copyFileSync(path.join(staging, rel), tmp);
+          fs.renameSync(tmp, dest);
+          // Leitura de volta: o que ficou no disco tem de ser o baixado.
+          if (fs.readFileSync(dest, "utf8") !== baixados[rel]) {
+            throw new Error("leitura de volta nao confere: " + rel);
+          }
+        });
+      } catch (eTroca) {
+        CA_ARQUIVOS.forEach(function (rel) {
+          var copia = path.join(backup, rel);
+          var dest = path.join(extPath, rel);
+          try {
+            if (fs.existsSync(copia)) fs.copyFileSync(copia, dest);
+            else if (fs.existsSync(dest) && fs.statSync(dest).isFile()) {
+              fs.unlinkSync(dest); // arquivo criado pela troca: rollback apaga
+            }
+            var tmp = dest + ".novo-" + carimbo;
+            if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+          } catch (eRb) {}
+        });
+        throw eTroca;
+      }
+      try { localStorage.setItem("carrossel_pending_update", info.version); } catch (eP) {}
+      registrar("update", "instalada " + info.version + " sha256 ok, backup fora de extensions");
+      st.textContent = "atualização concluída — reinicie";
+      status("atualização concluída — reinicie", "ok");
+    } catch (e) {
+      registrar("update-erro", String(e.message || e).slice(0, 160));
+      st.textContent = "Nao consegui gravar a atualizacao (" + e.message +
+        "). A versao anterior foi mantida/restaurada.";
+    }
+    limparStaging();
   }
   proximo();
 }
 function caCheckUpdate(manual) {
-  caFetch(CA_UPDATE_URL + "?t=" + Date.now(), 12000)
+  caFetch(caUpdateUrl() + "?t=" + Date.now(), 12000)
     .then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
@@ -622,15 +1206,29 @@ function caCheckUpdate(manual) {
         $("updateTopTitle").textContent = "ORBE " +
           (info.name || ("v" + info.version)) + " disponível — você está na " + CA_DISPLAY;
         $("updateTopNotes").textContent = info.notes || "";
+        renderChangelog(info.changelog || (info.notes ? [info.notes] : []),
+                        info.name || ("v" + info.version));
         $("updateTop").style.display = "block";
         $("btnUpdateTopClose").onclick = function () { $("updateTop").style.display = "none"; };
-        $("btnUpdateNow").onclick = function () { caAutoUpdate(info); };
+        var confirmouFechar = false;
+        $("btnUpdateNow").onclick = function () {
+          if (!confirmouFechar) {
+            confirmouFechar = true;
+            $("updateTopStatus").textContent =
+              "Antes de atualizar, feche o After Effects e o Premiere (o painel esta aberto agora). " +
+              "Clique em Atualizar agora de novo para continuar — ao terminar, reinicie o programa.";
+            return;
+          }
+          caAutoUpdate(info);
+        };
         if (pend === info.version) {
           $("updateTopStatus").textContent =
             "Atualização já instalada. FECHE e REINICIE o After Effects para ela entrar.";
         }
       } else if (manual) {
-        status("Você já está na versão mais recente (" + CA_DISPLAY + ").", "ok");
+        status("Você já está na versão mais recente do canal " +
+          DOM.CANAIS[DOM.canalAtual(canalBetaAtivo())].rotulo +
+          " (" + CA_DISPLAY + ").", "ok");
       }
     })
     .catch(function () {
@@ -644,6 +1242,7 @@ function caCheckUpdate(manual) {
 function mostrarAba(nome) {
   Array.prototype.forEach.call(document.querySelectorAll("#abas button"), function (b) {
     b.className = b.dataset.aba === nome ? "ativa" : "";
+    if (b.setAttribute) b.setAttribute("aria-selected", b.dataset.aba === nome ? "true" : "false");
   });
   Array.prototype.forEach.call(document.querySelectorAll("section[data-aba]"), function (sec) {
     sec.className = sec.className.replace(/\s*visivel/g, "") + (sec.dataset.aba === nome ? " visivel" : "");
@@ -696,14 +1295,14 @@ function criarViaDynamicLink(cfg) {
       try { proc.kill(); } catch (e) {}
       var out;
       try { out = JSON.parse(fs.readFileSync(aep + ".json", "utf8")); }
-      catch (e) { out = { ok: false, message: "Resposta invalida do After Effects." }; }
-      if (!out.ok) { status(out.message || "Erro ao criar no After Effects.", "erro"); return; }
+      catch (e) { out = { ok: false, code: "HOST_RESPOSTA_INVALIDA", message: "Resposta invalida do After Effects." }; }
+      out = DOM.normalizarResposta(out);
+      if (!out.ok) { status(out.message, "erro", out.code); return; }
+      ultimoResultado = out;
       var nomeComp = (out.renderComps && out.renderComps[0]) || "";
-      cs.evalScript("CARROSSEL_importarCompAE(" + JSON.stringify(aep) + "," +
-        JSON.stringify(nomeComp) + ")", function (res) {
-        var imp;
-        try { imp = JSON.parse(res); } catch (e) { imp = { ok: false, message: res }; }
-        status(imp.message, imp.ok ? "ok" : "erro");
+      chamarHostScript("CARROSSEL_importarCompAE(" + JSON.stringify(aep) + "," +
+        JSON.stringify(nomeComp) + ")", function (imp) {
+        status(imp.message, imp.ok ? "ok" : "erro", imp.code);
         if (imp.ok) mostrarAba("finalizar");
       });
     } else if (tentativas > 240) {
@@ -722,8 +1321,12 @@ function enviarCorrecao() {
     " - " + texto.split("\n")[0].slice(0, 70);
   var corpo = texto + "\n\n---\nORBE " + CA_DISPLAY + " | " + host +
     " | Modo: " + $("modo").value +
-    ($("corrNome").value.trim() ? " | De: " + $("corrNome").value.trim() : "") +
-    "\nUltimo status do painel: " + ($("status").textContent || "-");
+    ($("corrNome").value.trim() ? " | De: " + $("corrNome").value.trim() : "");
+  // Diagnostico so entra com consentimento explicito (caixa marcada).
+  // Sem marcar, nada tecnico sai; e nunca ha envio automatico sem clique.
+  if ($("optIncluirDiagnostico") && $("optIncluirDiagnostico").checked) {
+    corpo += "\n\nDiagnostico (autorizado pelo usuario):\n" + montarDiagnostico();
+  }
   var token = "";
   try { token = localStorage.getItem("carrossel_gh_token") || ""; } catch (e) {}
   if (!token) {
@@ -753,140 +1356,397 @@ function enviarCorrecao() {
   });
 }
 
-function init() {
-  var sel = $("estilo");
-  Object.keys(ESTILOS).forEach(function (k) {
-    var o = document.createElement("option"); o.value = k; o.textContent = ESTILOS[k].nome; sel.appendChild(o);
-  });
-  sel.value = "apple-escuro";
-  try {
-    if (!localStorage.getItem("orbe_visual_v5")) {
-      localStorage.setItem("orbe_visual_v5", "1");
-      sel.value = "apple-escuro";
-      if (slides.some(function (sl) { return /SEU PRODUTO|COMEÇA AQUI/i.test(sl.headline + sl.kicker); })) {
-        slides = [1,2,3,4,5].map(function (i) { return novoSlide({ headline: "Foto " + i }); });
-      }
+
+// ---------- Entrada de midia: arrastar/soltar E botao Buscar ----------
+// Os dois caminhos levam ao mesmo estado de cards (aplicarMidias).
+function urlArquivo(caminho) {
+  var p = String(caminho || "").replace(/\\/g, "/");
+  if (/^[a-zA-Z]:\//.test(p)) p = "/" + p;
+  return "file://" + p.split("/").map(encodeURIComponent).join("/");
+}
+function arquivosDoDrop(ev) {
+  var lista = [];
+  var dt = ev && ev.dataTransfer;
+  if (!dt) return lista;
+  if (dt.files && dt.files.length) {
+    for (var i = 0; i < dt.files.length; i++) {
+      var f = dt.files[i];
+      lista.push({ path: f.path || "", name: f.name || "", size: f.size });
     }
-  } catch (eV) {}
-  if (!restaurar()) { slides = [novoSlide(), novoSlide(), novoSlide(), novoSlide(), novoSlide()]; }
-  aplicarEstilo(); renderSlides();
-  sel.addEventListener("change", aplicarEstilo);
-  ["corFundo", "corTexto", "corDestaque"].forEach(function (id) { $(id).addEventListener("input", renderPreview); });
-  ["titulo", "modo", "formato", "duracao", "animacao", "handle", "fonte"].forEach(function (id) {
-    $(id).addEventListener("change", salvar);
-  });
-  $("btnAdd").addEventListener("click", function () {
-    if (slides.length >= 12) { status("Máximo de 12 cards nesta versão.", "erro"); return; }
-    slides.push(novoSlide()); renderSlides(); salvar();
-  });
-  $("btnExemplo").addEventListener("click", exemplo);
-  $("slides").addEventListener("input", function (ev) {
-    var box = ev.target.closest(".slide"); if (!box) return;
-    slides[+box.dataset.i][ev.target.dataset.campo] = ev.target.value;
-    renderPreview(); salvar();
-  });
-  $("slides").addEventListener("click", function (ev) {
-    var btn = ev.target.closest("button[data-acao]"); if (!btn) return;
-    var i = +btn.closest(".slide").dataset.i, acao = btn.dataset.acao;
-    if (acao === "remover") { if (slides.length > 2) slides.splice(i, 1); else status("O carrossel precisa de pelo menos 2 cards.", "erro"); }
-    if (acao === "duplicar") slides.splice(i + 1, 0, novoSlide(slides[i]));
-    if (acao === "cima" && i > 0) { var t = slides[i - 1]; slides[i - 1] = slides[i]; slides[i] = t; }
-    if (acao === "baixo" && i < slides.length - 1) { var t2 = slides[i + 1]; slides[i + 1] = slides[i]; slides[i] = t2; }
-    if (acao === "buscar") {
-      chamarHost("CARROSSEL_escolherMidia", {}, function (out) {
-        if (out.ok && out.caminho) { slides[i].imagem = out.caminho; renderSlides(); salvar(); }
-        else if (!out.cancelado) status(out.message || "Não consegui abrir o seletor de arquivo.", "erro");
-      });
-      return;
-    }
-    renderSlides(); salvar();
-  });
-  $("btnCriar").addEventListener("click", function () {
-    var p = coletar();
-    if (p.fonteItens !== "selecionadas" && p.slides.length < 2) { p.slides = [1,2,3,4,5].map(function (i) { return { headline: "Foto " + i, kicker: "", sub: "", tag: "", imagem: "" }; }); }
-    if (p.fonteItens !== "selecionadas" && (p.modo === "cilindro" || p.modo === "hexagono" || p.modo === "texto3d" || p.modo === "circular2d" || modo === "orbit" || modo === "esfera") && p.slides.length < 3) {
-      status("No anel 3D use pelo menos 3 cards (5 a 8 fica melhor).", "erro"); return;
-    }
-    if (hostAtual() === "PPRO") { criarViaDynamicLink(p); return; }
-    status("Criando no After Effects…");
-    $("btnCriar").disabled = true;
-    chamarHost("CARROSSEL_criar", p, function (out) {
-      $("btnCriar").disabled = false;
-      if (out.ok) {
-        ultimoResultado = out;
-        $("btnRender").disabled = false;
-        $("btnAtualizar").disabled = false;
-        $("btnPreview").disabled = false;
-        status(out.message, "ok");
-        mostrarAba("finalizar");
-        gerarPreview();
-      } else status(out.message || "Falhou ao criar.", "erro");
-    });
-  });
-  $("btnCriarTexto").addEventListener("click", function () {
-    var palavras = $("textoPalavras").value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
-    if (palavras.length < 3) { status("Escreve pelo menos 3 palavras, uma por linha.", "erro"); return; }
-    var p = coletar(); p.modo = "textcarousel"; p.fonteItens = "painel";
-    p.slides = palavras.map(function (w) { return { headline: w, kicker: "", sub: "", tag: "", imagem: "" }; });
-    status("Criando carrossel de texto…");
-    chamarHost("CARROSSEL_criar", p, function (out) { status(out.ok ? "Carrossel de texto criado na sua comp." : (out.message || "Falhou."), out.ok ? "ok" : "erro"); });
-  });
-  $("btnExportar3D").addEventListener("click", function () { chamarHost("CARROSSEL_exportar3D", {}, function (out) { status(out.ok ? ("Ponte 3D exportada: " + out.camadas + " camadas.") : (out.message || "Exportação cancelada."), out.ok ? "ok" : "erro"); }); });
-  $("btnRender").addEventListener("click", function () {
-    if (!ultimoResultado) return;
-    status("Escolha a pasta de saída no After Effects…");
-    chamarHost("CARROSSEL_render", { comps: ultimoResultado.renderComps || [] }, function (out) {
-      status(out.message || "", out.ok ? "ok" : "erro");
-    });
-  });
-  $("btnPreview").addEventListener("click", gerarPreview);
-  $("btnPvPlay").addEventListener("click", function () { pv.tocando ? pvParar() : pvTocar(); });
-  $("pvScrub").addEventListener("input", function () { pvParar(); pvMostrar(parseInt($("pvScrub").value, 10)); });
-  $("curvatura").addEventListener("input", function () { $("curvOut").textContent = $("curvatura").value + "%"; });
-  $("espacamento").addEventListener("input", function () { $("espOut").textContent = $("espacamento").value + "%"; });
-  $("pausa").addEventListener("input", function () { $("pausaOut").textContent = $("pausa").value + "%"; });
-  $("btnAtualizar").addEventListener("click", function () {
-    if (!ultimoResultado) return;
-    var p = coletar();
-    status("Atualizando mídias dos cards…");
-    chamarHost("CARROSSEL_atualizarMidias", { pasta: ultimoResultado.pasta, slides: p.slides }, function (out) {
-      status(out.message || "", out.ok ? "ok" : "erro");
-    });
-  });
-  try { $("ghToken").value = caToken(); } catch (eT) {}
-  $("ghToken").addEventListener("change", function () {
-    try { localStorage.setItem("carrossel_gh_token", $("ghToken").value.trim()); } catch (eT2) {}
-    status($("ghToken").value.trim() ? "Acesso privado salvo neste computador." : "Acesso privado removido.");
-  });
-  $("btnCorrecao").addEventListener("click", enviarCorrecao);
-  var btnChave = $("btnGerarChave");
-  if (btnChave) btnChave.addEventListener("click", function () {
-    var url = "https://github.com/settings/tokens/new?description=ORBE%20atualizacao&scopes=repo";
-    if (cs.openURLInDefaultBrowser) cs.openURLInDefaultBrowser(url);
-    status("Gere a chave na pagina que abriu, copie e cole no campo acima. So uma vez.");
-  });
-  $("btnCheckUpdate").addEventListener("click", function () { caCheckUpdate(true); });
-  caCheckUpdate(false);
-  Array.prototype.forEach.call(document.querySelectorAll("#abas button"), function (b) {
-    b.addEventListener("click", function () { mostrarAba(b.dataset.aba); });
-  });
-  mostrarAba("criar");
-  if (hostAtual() === "PPRO") {
-    $("btnCriar").textContent = "Criar carrossel (Dynamic Link c/ After Effects)";
-    status("Voce esta no Premiere: o carrossel nasce no After Effects e entra aqui via Dynamic Link, editavel.");
+    return lista;
   }
-  montarGaleria();
-  $("modo").addEventListener("change", sincronizarGaleria);
-  $("btnStagePlay").addEventListener("click", function () {
-    stage.tocando = !stage.tocando;
-    if (stage.tocando) stage.t0 = null;
-    $("btnStagePlay").textContent = stage.tocando ? "⏸ Pausar" : "▶ Tocar";
+  try {
+    var uri = dt.getData("text/uri-list") || "";
+    uri.split(/\r?\n/).forEach(function (linha) {
+      linha = linha.trim();
+      if (linha.indexOf("file://") === 0) {
+        var p = decodeURIComponent(linha.replace(/^file:\/\//, ""));
+        if (/^\/[a-zA-Z]:\//.test(p)) p = p.slice(1);
+        lista.push({ path: p, name: nomeArquivo(p) });
+      }
+    });
+  } catch (eUri) {}
+  return lista;
+}
+function buscarMidias(indiceAlvo, modoConjunto) {
+  chamarHost("CARROSSEL_escolherMidias", {}, function (out) {
+    if (out.ok && out.caminhos && out.caminhos.length) {
+      var r = aplicarMidias(out.caminhos, indiceAlvo, modoConjunto);
+      renderSlides(); salvar();
+      avisarAplicacao(r, "selecionadas");
+    } else if (!out.cancelado) {
+      status(out.message || "Não consegui abrir o seletor de arquivos.", "erro");
+    }
   });
-  requestAnimationFrame(loopStage);
-  chamarHost("CARROSSEL_ping", {}, function (out) {
-    var el = $("hostStatus");
-    if (out.ok) { el.textContent = "AE " + out.versaoAE; el.className = "pill ok"; }
-    else { el.textContent = "fora do AE"; }
+}
+function ligarEntradaMidia() {
+  var zona = $("dropMidia");
+  function marcar(el, ligado) { if (el && el.classList) el.classList[ligado ? "add" : "remove"]("sobre"); }
+  // Sem isto, soltar arquivo fora da zona navega o painel pro arquivo.
+  ["dragover", "drop"].forEach(function (nome) {
+    document.addEventListener(nome, function (ev) { ev.preventDefault(); });
   });
+  if (zona) {
+    zona.addEventListener("dragover", function (ev) { ev.preventDefault(); marcar(zona, true); });
+    zona.addEventListener("dragleave", function () { marcar(zona, false); });
+    zona.addEventListener("drop", function (ev) {
+      ev.preventDefault(); marcar(zona, false);
+      var r = aplicarMidias(arquivosDoDrop(ev), 0, true);
+      renderSlides(); salvar();
+      avisarAplicacao(r, "arrastadas");
+    });
+  }
+  ligar("btnBuscarMidias", "click", function () { buscarMidias(0, true); });
+  ["videoDuracao", "optAudioVideo"].forEach(function (id) { ligar(id, "change", salvar); });
+  var box = $("slides");
+  if (!box) return;
+  var arrastandoCard = -1;
+  box.addEventListener("dragstart", function (ev) {
+    var h = ev.target && ev.target.closest ? ev.target.closest("[data-arrastar]") : null;
+    if (!h) return;
+    arrastandoCard = +h.dataset.arrastar;
+    if (ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = "move";
+      try { ev.dataTransfer.setData("text/plain", "orbe-card:" + arrastandoCard); } catch (eDt) {}
+    }
+  });
+  box.addEventListener("dragover", function (ev) {
+    var slide = ev.target && ev.target.closest ? ev.target.closest(".slide") : null;
+    if (!slide) return;
+    ev.preventDefault();
+    Array.prototype.forEach.call(box.querySelectorAll(".slide"), function (s) { marcar(s, s === slide); });
+  });
+  box.addEventListener("dragleave", function () {
+    Array.prototype.forEach.call(box.querySelectorAll(".slide"), function (s) { marcar(s, false); });
+  });
+  box.addEventListener("drop", function (ev) {
+    var slide = ev.target && ev.target.closest ? ev.target.closest(".slide") : null;
+    Array.prototype.forEach.call(box.querySelectorAll(".slide"), function (s) { marcar(s, false); });
+    if (!slide) return;
+    ev.preventDefault();
+    var alvo = +slide.dataset.i;
+    var arquivos = arquivosDoDrop(ev);
+    if (arquivos.length) {
+      var r = aplicarMidias(arquivos, alvo, false);
+      renderSlides(); salvar();
+      avisarAplicacao(r, "arrastadas");
+    } else if (arrastandoCard >= 0 && reordenarCard(arrastandoCard, alvo)) {
+      renderSlides(); salvar();
+      status("Card movido para a posição " + (alvo + 1) + " de " + slides.length + ".", "ok");
+    }
+    arrastandoCard = -1;
+  });
+}
+
+// Init isolado por secao: elemento ausente ou erro numa secao nunca mata
+// as outras; o erro vira mensagem no painel (bug Alpha 0.46: btnCriarTexto
+// inexistente derrubava o init inteiro e o fluxo ficava inacessivel).
+function secaoInit(nome, fn) {
+  try { fn(); }
+  catch (e) {
+    registrar("init-erro", nome + ": " + String(e && e.message || e).slice(0, 160));
+    status("Uma parte do painel nao carregou (" + nome + "). O resto funciona; " +
+           "copie o diagnostico na aba Atualizacoes se persistir.", "erro");
+  }
+}
+function ligar(id, evento, fn) {
+  var el = $(id);
+  if (!el) { registrar("init-sem-elemento", id); return null; }
+  el.addEventListener(evento, fn);
+  return el;
+}
+function init() {
+  registrar("abrir", VARIANTE + " " + CA_DISPLAY);
+  secaoInit("estilos e slides", function () {
+    var sel = $("estilo");
+    Object.keys(ESTILOS).forEach(function (k) {
+      var o = document.createElement("option"); o.value = k; o.textContent = ESTILOS[k].nome; sel.appendChild(o);
+    });
+    sel.value = "apple-escuro";
+    try {
+      if (!localStorage.getItem("orbe_visual_v5")) {
+        localStorage.setItem("orbe_visual_v5", "1");
+        sel.value = "apple-escuro";
+        if (slides.some(function (sl) { return /SEU PRODUTO|COMEÇA AQUI/i.test(sl.headline + sl.kicker); })) {
+          slides = [1,2,3,4,5].map(function (i) { return novoSlide({ headline: "Foto " + i }); });
+        }
+      }
+    } catch (eV) {}
+    if (!restaurar()) {
+      slides = [novoSlide(), novoSlide(), novoSlide(), novoSlide(), novoSlide()];
+      aplicarEstilo(); renderSlides();
+    }
+    sel.addEventListener("change", aplicarEstilo);
+    ["corFundo", "corTexto", "corDestaque"].forEach(function (id) {
+      ligar(id, "input", function () {
+        renderPreviewDebounced(); salvarDebounced(); desenharStageEstatico();
+      });
+    });
+    ["titulo", "modo", "formato", "duracao", "animacao", "handle", "fonte",
+     "orientacao", "caminhoForma", "cardFormato", "giro", "material", "render3d",
+     "fonteItens"].forEach(function (id) {
+      ligar(id, "change", function () { salvarDebounced(); desenharStageEstatico(); });
+    });
+    ["optTextos", "optMoldura", "optContador", "optProgresso", "optArrasta",
+     "optLoop", "optVerso", "optNulls", "optAlinhar", "optPremium", "optSombra",
+     "optReflexo", "optDof", "optMotionBlur", "optEspessura", "optCameraViva",
+     "optGrao"].forEach(function (id) {
+      ligar(id, "change", function () { salvarDebounced(); desenharStageEstatico(); });
+    });
+  });
+  secaoInit("entrada de midia", ligarEntradaMidia);
+  secaoInit("cards", function () {
+    ligar("btnAdd", "click", function () {
+      if (slides.length >= MAX_CARDS) { status("Máximo de " + MAX_CARDS + " cards nesta versão.", "erro"); return; }
+      slides.push(novoSlide()); renderSlides(); salvar();
+    });
+    ligar("btnExemplo", "click", exemplo);
+    ligar("slides", "input", function (ev) {
+      var box = ev.target.closest(".slide"); if (!box) return;
+      slides[+box.dataset.i][ev.target.dataset.campo] = ev.target.value;
+      renderPreviewDebounced(); salvarDebounced(); desenharStageEstatico();
+    });
+    ligar("slides", "click", function (ev) {
+      var btn = ev.target.closest("button[data-acao]"); if (!btn) return;
+      var i = +btn.closest(".slide").dataset.i, acao = btn.dataset.acao;
+      if (acao === "remover") { if (slides.length > 2) slides.splice(i, 1); else status("O carrossel precisa de pelo menos 2 cards.", "erro"); }
+      if (acao === "duplicar") {
+      if (slides.length >= MAX_CARDS) { status("Máximo de " + MAX_CARDS + " cards nesta versão.", "erro"); return; }
+      slides.splice(i + 1, 0, novoSlide(slides[i]));
+    }
+      if (acao === "cima" && i > 0) { var t = slides[i - 1]; slides[i - 1] = slides[i]; slides[i] = t; }
+      if (acao === "baixo" && i < slides.length - 1) { var t2 = slides[i + 1]; slides[i + 1] = slides[i]; slides[i] = t2; }
+      if (acao === "buscar") { buscarMidias(i, false); return; }
+      renderSlides(); salvar();
+    });
+  });
+  secaoInit("criar", function () {
+    ligar("btnCriar", "click", function () {
+      if (trialExpirado()) { aplicarTrial(); status("Periodo de teste encerrado.", "erro"); return; }
+      var p = coletar();
+      if (p.fonteItens !== "selecionadas" && p.slides.length < 2) { p.slides = [1,2,3,4,5].map(function (i) { return { headline: "Foto " + i, kicker: "", sub: "", tag: "", imagem: "" }; }); }
+      if (p.fonteItens !== "selecionadas" && (p.modo === "cilindro" || p.modo === "hexagono" || p.modo === "texto3d" || p.modo === "circular2d" || p.modo === "orbit" || p.modo === "esfera") && p.slides.length < 3) {
+        status("No anel 3D use pelo menos 3 cards (5 a 8 fica melhor).", "erro"); return;
+      }
+      if (hostAtual() === "PPRO") { criarViaDynamicLink(p); return; }
+      status("Criando no After Effects…");
+      $("btnCriar").disabled = true;
+      chamarHost("CARROSSEL_criar", p, function (out) {
+        $("btnCriar").disabled = trialExpirado();
+        if (out.ok) {
+          ultimoResultado = out;
+          $("btnRender").disabled = false;
+          $("btnAtualizar").disabled = false;
+          $("btnPreview").disabled = false;
+          if ($("btnRemover")) $("btnRemover").disabled = false;
+          status(out.message, "ok");
+          mostrarAba("finalizar");
+          gerarPreview(false);
+        } else status(out.message, "erro", out.code);
+      });
+    });
+    ligar("btnCriarTexto", "click", function () {
+      if (trialExpirado()) { aplicarTrial(); status("Periodo de teste encerrado.", "erro"); return; }
+      var campo = $("textoPalavras");
+      var palavras = (campo ? campo.value : "").split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
+      if (palavras.length < 3) { status("Escreve pelo menos 3 palavras, uma por linha.", "erro"); return; }
+      var p = coletar(); p.modo = "textcarousel"; p.fonteItens = "painel";
+      p.slides = palavras.map(function (w) { return { headline: w, kicker: "", sub: "", tag: "", imagem: "" }; });
+      status("Criando carrossel de texto…");
+      var btnTexto = $("btnCriarTexto");
+      if (btnTexto) btnTexto.disabled = true;
+      chamarHost("CARROSSEL_criar", p, function (out) {
+        if (btnTexto) btnTexto.disabled = trialExpirado();
+        status(out.message, out.ok ? "ok" : "erro", out.code);
+        if (out.ok) {
+          ultimoResultado = out;
+          $("btnRender").disabled = false;
+          $("btnPreview").disabled = false;
+          if ($("btnRemover")) $("btnRemover").disabled = false;
+          mostrarAba("finalizar");
+        }
+      });
+    });
+    ligar("btnExportar3D", "click", function () { chamarHost("CARROSSEL_exportar3D", {}, function (out) { status(out.ok ? ("Ponte 3D exportada: " + out.camadas + " camadas.") : out.message, out.ok ? "ok" : "erro", out.code); }); });
+    ligar("btnRender", "click", function () {
+      if (!ultimoResultado) return;
+      status("Escolha a pasta de saída no After Effects…");
+      chamarHost("CARROSSEL_render", { comps: ultimoResultado.renderComps || [] }, function (out) {
+        status(out.message, out.ok ? "ok" : "erro", out.code);
+      });
+    });
+    ligar("btnRemover", "click", function () {
+      if (!ultimoResultado) return;
+      status("Removendo o carrossel criado…");
+      chamarHost("CARROSSEL_remover", {
+        pasta: ultimoResultado.pasta,
+        operacaoId: ultimoResultado.operacaoId || ""
+      }, function (out) {
+        status(out.message, out.ok ? "ok" : "erro", out.code);
+        if (out.ok) {
+          ultimoResultado = null;
+          pvCache.limpar(); pv.frames = []; pvParar();
+          $("btnRender").disabled = true;
+          $("btnAtualizar").disabled = true;
+          $("btnPreview").disabled = true;
+          $("btnRemover").disabled = true;
+        }
+      });
+    });
+    ligar("btnAtualizar", "click", function () {
+      if (!ultimoResultado) return;
+      var p = coletar();
+      status("Atualizando mídias dos cards…");
+      chamarHost("CARROSSEL_atualizarMidias", { pasta: ultimoResultado.pasta, slides: p.slides, midiaOpcoes: p.midiaOpcoes }, function (out) {
+        status(out.message, out.ok ? "ok" : "erro", out.code);
+      });
+    });
+  });
+  secaoInit("preview", function () {
+    ligar("btnPreview", "click", function () { gerarPreview(true); });
+    ligar("btnPvPlay", "click", function () { pv.tocando ? pvParar() : pvTocar(); });
+    ligar("pvScrub", "input", function () { pvParar(); pvMostrar(parseInt($("pvScrub").value, 10)); });
+    ligar("curvatura", "input", function () { $("curvOut").textContent = $("curvatura").value + "%"; salvarDebounced(); desenharStageEstatico(); });
+    ligar("espacamento", "input", function () { $("espOut").textContent = $("espacamento").value + "%"; salvarDebounced(); });
+    ligar("pausa", "input", function () { $("pausaOut").textContent = $("pausa").value + "%"; salvarDebounced(); desenharStageEstatico(); });
+  });
+  secaoInit("atualizacoes e diagnostico", function () {
+    try { $("ghToken").value = caToken(); } catch (eT) {}
+    ligar("ghToken", "change", function () {
+      try { localStorage.setItem("carrossel_gh_token", $("ghToken").value.trim()); } catch (eT2) {}
+      status($("ghToken").value.trim() ? "Acesso privado salvo neste computador." : "Acesso privado removido.");
+    });
+    ligar("btnGerarChave", "click", function () {
+      var url = "https://github.com/settings/tokens/new?description=ORBE%20atualizacao&scopes=repo";
+      if (abrirLinkExterno(url, "gerar a chave")) {
+        status("Gere a chave na pagina que abriu, copie e cole no campo acima. So uma vez.");
+      }
+    });
+    ligar("btnCheckUpdate", "click", function () { caCheckUpdate(true); });
+    var chkBeta = $("optCanalBeta");
+    if (chkBeta) chkBeta.checked = canalBetaAtivo();
+    ligar("optCanalBeta", "change", function () {
+      try { localStorage.setItem(CANAL_BETA_KEY, $("optCanalBeta").checked ? "1" : "0"); } catch (eB) {}
+      renderChangelog();
+      status($("optCanalBeta").checked
+        ? "Canal beta ligado: você recebe versões de teste antes. Pode desligar quando quiser."
+        : "Canal estável: só versões aprovadas.", "ok");
+      caCheckUpdate(true);
+    });
+    renderChangelog();
+    ligar("btnVerTour", "click", function () { mostrarOnboarding(true); });
+    ligar("btnDiagnostico", "click", copiarDiagnostico);
+    ligar("btnContato", "click", function () {
+      abrirLinkExterno(LINK_CONTATO, "contato");
+    });
+    caCheckUpdate(false);
+  });
+  secaoInit("correcoes", function () {
+    ligar("btnCorrecao", "click", enviarCorrecao);
+  });
+  secaoInit("presets", function () {
+    atualizarListaPresets(0);
+    ligar("btnPresetSalvar", "click", salvarPreset);
+    ligar("btnPresetAplicar", "click", aplicarPreset);
+    ligar("btnPresetExcluir", "click", excluirPreset);
+    ligar("btnPresetExportar", "click", exportarPreset);
+    ligar("btnPresetImportar", "click", importarPreset);
+  });
+  secaoInit("onboarding e modo leve", function () {
+    ligar("btnOnbOk", "click", function () { fecharOnboarding(); });
+    ligar("btnOnbPular", "click", function () { fecharOnboarding(); });
+    mostrarOnboarding(false);
+    var leveSalvo = null;
+    try { leveSalvo = localStorage.getItem(MODO_LEVE_KEY); } catch (eL) {}
+    var reduzMovimento = false;
+    try {
+      reduzMovimento = !!(window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch (eR) {}
+    aplicarModoLeve(leveSalvo === null ? reduzMovimento : leveSalvo === "1", false);
+    ligar("optModoLeve", "change", function () {
+      aplicarModoLeve($("optModoLeve").checked, true);
+    });
+  });
+  secaoInit("abas e stage", function () {
+    Array.prototype.forEach.call(document.querySelectorAll("#abas button"), function (b) {
+      b.addEventListener("click", function () { mostrarAba(b.dataset.aba); });
+    });
+    mostrarAba("criar");
+    if (hostAtual() === "PPRO") {
+      $("btnCriar").textContent = "Criar carrossel (Dynamic Link c/ After Effects)";
+      status("Voce esta no Premiere: o carrossel nasce no After Effects e entra aqui via Dynamic Link, editavel.");
+    }
+    montarGaleria();
+    ligar("modo", "change", sincronizarGaleria);
+    ligar("btnStagePlay", "click", function () {
+      stage.tocando = !stage.tocando;
+      if (stage.tocando) stage.t0 = null;
+      $("btnStagePlay").textContent = stage.tocando ? "Pausar" : "▶ Tocar";
+    });
+    requestAnimationFrame(loopStage);
+    iniciarPollingSelecao();
+  });
+  secaoInit("trial e ping", function () {
+    aplicarTrial();
+    chamarHost("CARROSSEL_ping", {}, function (out) {
+      hostRecursos = out.recursos || {};
+      var el = $("hostStatus");
+      if (!el) return;
+      if (out.ok) {
+        el.textContent = "AE " + out.versaoAE + (out.idioma ? " · " + out.idioma : "");
+        el.className = "pill ok";
+        if (hostRecursos.saveFrameToPng === false) {
+          registrar("capability", "saveFrameToPng ausente");
+        }
+        var maior = parseInt(String(out.versaoAE || "0").split(".")[0], 10);
+        if (maior && maior < 22) {
+          status("Seu After Effects e anterior ao 2022: o ORBE precisa do AE 2022 ou mais novo. " +
+                 "Atualize o programa para criar carrosseis.", "erro");
+          ["btnCriar", "btnCriarTexto"].forEach(function (id) {
+            var b = $(id); if (b) b.disabled = true;
+          });
+        } else if (out.recursos && out.recursos.projetoAberto === false) {
+          status("Abra ou crie um projeto no After Effects para usar o ORBE.");
+        }
+      } else {
+        el.textContent = "fora do AE";
+        status("Não consegui falar com o After Effects. Abra o painel dentro do AE " +
+               "(Janela > Extensões > ORBE) e tente de novo.", "erro", out.code);
+      }
+    }, 15000);
+  });
+}
+function mostrarOnboarding(forcar) {
+  var box = $("onboarding");
+  if (!box) return;
+  var jaViu = false;
+  try { jaViu = localStorage.getItem(ONBOARDING_KEY) === "1"; } catch (e) {}
+  box.style.display = (forcar || !jaViu) ? "block" : "none";
+}
+function fecharOnboarding() {
+  var box = $("onboarding");
+  if (box) box.style.display = "none";
+  try { localStorage.setItem(ONBOARDING_KEY, "1"); } catch (e) {}
 }
 document.addEventListener("DOMContentLoaded", init);

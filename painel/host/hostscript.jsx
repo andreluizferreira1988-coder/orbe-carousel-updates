@@ -1,4 +1,4 @@
-// Carrossel Animado AE (nome provisorio) Alpha 0.3 - motor ExtendScript
+// ORBE Carousel Studio Alpha 0.51 - motor ExtendScript (ES3)
 // Plugin separado do PixelFlow. Modos: cilindro, hexagono, linear (Apple),
 // texto3d e slides. Expressoes universais (indice, nao nome localizado).
 // Referencias de comportamento estudadas: tutoriais publicos de carrossel 3D /
@@ -6,25 +6,35 @@
 // Codigo proprio, sem copiar template, preset ou arte de terceiros.
 
 var CARROSSEL = (function () {
+    function erro(code, message) {
+        var e = new Error(message);
+        e.code = code;
+        return e;
+    }
     function parse(s) {
         s = String(s || "{}").replace(/^\s+|\s+$/g, "");
-        if (s.charAt(0) !== "{") throw new Error("Dados invalidos vindos do painel.");
-        return eval("(" + s + ")");
+        if (s.charAt(0) !== "{") throw erro("DADOS_INVALIDOS", "Dados invalidos vindos do painel. Feche e abra o painel.");
+        try { return eval("(" + s + ")"); }
+        catch (eParse) { throw erro("DADOS_INVALIDOS", "Dados invalidos vindos do painel. Feche e abra o painel."); }
     }
     function q(s) {
         return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
-            .replace(/\n/g, "\\n").replace(/\r/g, "\\r") + '"';
+            .replace(/\n/g, "\\n").replace(/\r/g, "\\r")
+            .replace(/\t/g, "\\t")
+            .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, " ") + '"';
     }
     function stringify(v) {
         if (v === null || v === undefined) return "null";
         if (typeof v === "number" || typeof v === "boolean") return String(v);
         if (typeof v === "string") return q(v);
         var out = [], i;
-        if (v instanceof Array) {
+        if (Object.prototype.toString.call(v) === "[object Array]") {
             for (i = 0; i < v.length; i++) out.push(stringify(v[i]));
             return "[" + out.join(",") + "]";
         }
-        for (var k in v) if (v.hasOwnProperty(k)) out.push(q(k) + ":" + stringify(v[k]));
+        for (var k in v) if (v.hasOwnProperty(k) && v[k] !== undefined) {
+            out.push(q(k) + ":" + stringify(v[k]));
+        }
         return "{" + out.join(",") + "}";
     }
     function hex(h) {
@@ -41,6 +51,63 @@ var CARROSSEL = (function () {
     function slug(s) {
         return String(s || "carrossel").replace(/[\\\/:*?"<>|]/g, "-").substring(0, 60);
     }
+    // ---- Camada de dominio pura (ES3, sem app.*): preparacao UXP ----
+    // Mesmas regras do domain.js do painel onde precisam coincidir
+    // (operacaoId). O resto do arquivo e camada de host: traduz o dominio
+    // para comps/camadas/expressoes do After Effects.
+    var ORBE_DOMAIN = {
+        mapaModos: { coverflow: "linear", curvedwall: "cilindro",
+            orbit: "circular2d", stack: "slides", esfera: "circular2d",
+            cccylinder: "cilindro", graderadial: "circular2d",
+            grademorph: "slides", gradeesfera: "circular2d",
+            screenwall: "grade", sequenciador: "slides",
+            textcarousel: "texto3d" },
+        tamanhoCard: function (W, H, aspecto) {
+            aspecto = aspecto || 0.8;
+            var cardH = (W > H ? H * 0.74 : H * 0.6);
+            var cardW = cardH * aspecto;
+            if (cardW > W * 0.78) { cardW = W * 0.78; cardH = cardW / aspecto; }
+            return { w: Math.round(cardW), h: Math.round(cardH) };
+        },
+        canonico: function (v) {
+            var i, chaves, partes;
+            if (v === null || v === undefined) return "null";
+            if (typeof v === "number" || typeof v === "boolean") return String(v);
+            if (typeof v === "string") return q(v);
+            if (Object.prototype.toString.call(v) === "[object Array]") {
+                partes = [];
+                for (i = 0; i < v.length; i++) partes.push(ORBE_DOMAIN.canonico(v[i]));
+                return "[" + partes.join(",") + "]";
+            }
+            chaves = [];
+            for (var k in v) {
+                if (v.hasOwnProperty(k) && k !== "operacaoId" &&
+                    k.charAt(0) !== "_" && v[k] !== undefined) chaves.push(k);
+            }
+            chaves.sort();
+            partes = [];
+            for (i = 0; i < chaves.length; i++) {
+                partes.push(q(chaves[i]) + ":" + ORBE_DOMAIN.canonico(v[chaves[i]]));
+            }
+            return "{" + partes.join(",") + "}";
+        },
+        operacaoId: function (cfg) {
+            var texto = ORBE_DOMAIN.canonico(cfg || {});
+            var h = 0x811c9dc5, i, codigo;
+            for (i = 0; i < texto.length; i++) {
+                codigo = texto.charCodeAt(i);
+                h ^= codigo & 0xff;
+                h = (h * 0x01000193) >>> 0;
+                if ((codigo >> 8) & 0xff) {
+                    h ^= (codigo >> 8) & 0xff;
+                    h = (h * 0x01000193) >>> 0;
+                }
+            }
+            var hexId = h.toString(16);
+            while (hexId.length < 8) hexId = "0" + hexId;
+            return "orbe-" + hexId;
+        }
+    };
     function nomeUnico(base) {
         var nome = base, i = 2, existe = true;
         while (existe) {
@@ -67,6 +134,102 @@ var CARROSSEL = (function () {
     }
     function tr(layer) { return layer.property("ADBE Transform Group"); }
     function prop(layer, nome) { return tr(layer).property(nome); }
+    // Expressao invalida NAO lanca no After Effects: entra "com sucesso" e
+    // o cliente descobre pelo aviso amarelo. Por isso toda expressao do
+    // ORBE passa por aqui: confere canSetExpression antes, le
+    // expressionError de volta depois e registra a falha mesmo quando o
+    // chamador esta num try/catch de enfeite opcional -- a leitura de
+    // volta final (conferirExpressoes) barra o "Pronto" e o rollback
+    // desfaz a criacao. Nada de sucesso mentiroso.
+    var expressoesAplicadas = [];
+    var expressoesFalhas = [];
+    function registrarFalhaExpressao(rotulo, detalhe) {
+        expressoesFalhas.push({ rotulo: rotulo || "expressao",
+                                detalhe: String(detalhe || "") });
+        return erro("EXPRESSAO_INVALIDA",
+            "Expressao quebrada em " + (rotulo || "expressao") +
+            (detalhe ? " (" + detalhe + ")" : "") +
+            ". Copie o diagnostico e mande para o suporte.");
+    }
+    function setExpression(propObj, expressao, rotulo) {
+        if (!propObj) throw registrarFalhaExpressao(rotulo, "propriedade nao encontrada");
+        var pode = true;
+        try { pode = propObj.canSetExpression !== false; } catch (ePode) { pode = true; }
+        if (!pode) {
+            throw registrarFalhaExpressao(rotulo,
+                "esta propriedade nao aceita expressao nesta versao do After Effects");
+        }
+        propObj.expression = expressao;
+        var erroExpr = "";
+        try { erroExpr = String(propObj.expressionError || ""); } catch (eErro) {}
+        if (erroExpr) {
+            // Tira a expressao quebrada da camada antes de barrar: ela nao
+            // fica no projeto nem se o chamador engolir a excecao.
+            try { propObj.expression = ""; } catch (eLimpa) {}
+            try { propObj.expressionEnabled = false; } catch (eDesliga) {}
+            throw registrarFalhaExpressao(rotulo, erroExpr);
+        }
+        expressoesAplicadas.push({ prop: propObj, rotulo: rotulo || "expressao" });
+        return propObj;
+    }
+    function reiniciarExpressoes() {
+        expressoesAplicadas = [];
+        expressoesFalhas = [];
+    }
+    // Leitura de volta final: confere de novo cada expressao aplicada
+    // (alguma pode quebrar depois que o resto da comp entra) e qualquer
+    // falha registrada no caminho. Quebrou = erro com codigo, sem Pronto.
+    function conferirExpressoes() {
+        var i, erroExpr;
+        for (i = 0; i < expressoesAplicadas.length; i++) {
+            erroExpr = "";
+            try {
+                erroExpr = String(expressoesAplicadas[i].prop.expressionError || "");
+            } catch (eConf) {}
+            if (erroExpr) {
+                registrarFalhaExpressao(expressoesAplicadas[i].rotulo, erroExpr);
+            }
+        }
+        if (expressoesFalhas.length) {
+            var primeira = expressoesFalhas[0];
+            throw erro("EXPRESSAO_INVALIDA",
+                expressoesFalhas.length + " expressao(oes) quebrada(s), primeira em " +
+                primeira.rotulo +
+                (primeira.detalhe ? " (" + primeira.detalhe + ")" : "") +
+                ". Copie o diagnostico e mande para o suporte.");
+        }
+        return expressoesAplicadas.length;
+    }
+    // Varredura de leitura de volta numa comp ja existente (reaplicar sem
+    // duplicar): expressao quebrada antiga nao volta como "conferido".
+    function varrerExpressoes(propObj, falhas, profundidade) {
+        if (!propObj || profundidade > 6) return;
+        try {
+            if (propObj.expressionEnabled && propObj.expressionError) {
+                falhas.push(String(propObj.expressionError));
+            }
+        } catch (eVarre) {}
+        var n = 0, i;
+        try { n = propObj.numProperties || 0; } catch (eNum) {}
+        for (i = 1; i <= n; i++) {
+            try { varrerExpressoes(propObj.property(i), falhas, profundidade + 1); }
+            catch (eFilho) {}
+        }
+    }
+    function conferirExpressoesDaComp(comp) {
+        var falhas = [], li;
+        if (!comp || !comp.numLayers) return 0;
+        for (li = 1; li <= comp.numLayers; li++) {
+            varrerExpressoes(comp.layer(li), falhas, 0);
+        }
+        if (falhas.length) {
+            throw erro("EXPRESSAO_INVALIDA",
+                "A comp '" + comp.name + "' ja existia com " + falhas.length +
+                " expressao(oes) quebrada(s) (" + falhas[0] + "). Remova esse " +
+                "carrossel e crie de novo; nao dei como pronto.");
+        }
+        return falhas.length;
+    }
     function ease(propObj, influencia) {
         try {
             var e = new KeyframeEase(0, influencia || 75);
@@ -161,6 +324,17 @@ var CARROSSEL = (function () {
         if (cacheMidia[caminho]) return cacheMidia[caminho];
         var arquivo = new File(caminho);
         if (!arquivo.exists) { avisos.push("Midia nao encontrada: " + caminho); return null; }
+        // Reaproveita footage do mesmo arquivo ja importado: atualizar de
+        // novo nao duplica itens no projeto (idempotente).
+        for (var ri = 1; ri <= app.project.numItems; ri++) {
+            var existente = app.project.item(ri);
+            try {
+                if (existente.file && existente.file.fsName === caminho) {
+                    cacheMidia[caminho] = existente;
+                    return existente;
+                }
+            } catch (eReuso) {}
+        }
         try {
             var io = new ImportOptions(arquivo);
             if (io.canImportAs(ImportAsType.FOOTAGE)) io.importAs = ImportAsType.FOOTAGE;
@@ -173,17 +347,34 @@ var CARROSSEL = (function () {
             return null;
         }
     }
-    function encaixar(layer, item, w, h, cx, cy, dur) {
+    // Video: corta no tempo do carrossel; mais curto segue a opcao do painel
+    // (loop padrao / congelar no ultimo frame / cortar sem repetir).
+    // Audio mudo por padrao, liga so se o painel pedir.
+    function encaixar(layer, item, w, h, cx, cy, dur, cfg) {
         var escala = Math.max(w / item.width, h / item.height) * 100;
         prop(layer, "ADBE Scale").setValue([escala, escala]);
         prop(layer, "ADBE Position").setValue([cx, cy]);
         layer.startTime = 0;
-        try { layer.outPoint = dur; } catch (e) {}
-        if (item.duration && item.duration > 0 && item.duration < dur) {
+        var op = (cfg && cfg.midiaOpcoes) || {};
+        var ehVideo = false;
+        try { ehVideo = !!item.hasVideo; } catch (eV) {}
+        if (!ehVideo && item.duration && item.duration > 0) ehVideo = true;
+        try {
+            if (item.hasAudio) layer.audioEnabled = op.audioVideo === true;
+        } catch (eA) {}
+        var durFonte = item.duration || 0;
+        if (ehVideo && durFonte > 0 && durFonte < dur && op.videoDuracao !== "cortar") {
             try {
                 layer.timeRemapEnabled = true;
-                layer.property("ADBE Time Remapping").expression = "loopOut('cycle')";
+                setExpression(layer.property("ADBE Time Remapping"), op.videoDuracao === "congelar"
+                        ? "Math.min(time, Math.max(0, thisLayer.source.duration - thisComp.frameDuration))"
+                        : "loopOut('cycle')", "repeticao do video");
             } catch (e2) {}
+            try { layer.outPoint = dur; } catch (e3) {}
+        } else if (ehVideo && durFonte > 0 && durFonte < dur) {
+            try { layer.outPoint = durFonte; } catch (e4) {}
+        } else {
+            try { layer.outPoint = dur; } catch (e5) {}
         }
     }
     // Precomp de midia do card: e aqui que o "atualizar midias" troca o arquivo.
@@ -195,7 +386,7 @@ var CARROSSEL = (function () {
         if (item) {
             var layer = comp.layers.add(item);
             layer.name = "MIDIA";
-            encaixar(layer, item, w, h, w / 2, h / 2, dur);
+            encaixar(layer, item, w, h, w / 2, h / 2, dur, cfg);
         } else {
             forma(comp, "Fundo midia", "retangulo", w, h, 0, mix(cores.fundo, cores.destaque, 0.22), 100, w / 2, h / 2);
             forma(comp, "Circulo", "elipse", w * 0.95, w * 0.95, 0, cores.destaque, 32, w * 0.82, h * 0.2);
@@ -347,7 +538,7 @@ var CARROSSEL = (function () {
             });
             var vb = efeito(vin.layer, "ADBE Gaussian Blur 2");
             if (vb) tentar(function () { vb.property(1).setValue(160); });
-            if (premium(cfg).grao) {
+            if (premium(cfg).grao && !cfg.modoLeve) {
                 var graoL = comp.layers.addSolid([0.5, 0.5, 0.5], "Grao de filme", W, H, 1, comp.duration);
                 var noise = efeito(graoL, "ADBE Noise");
                 if (noise) tentar(function () { noise.property(1).setValue(9); });
@@ -415,8 +606,14 @@ var CARROSSEL = (function () {
         if (p.curvatura > 0) {
             var cc = efeito(layer, "CC Cylinder");
             if (cc) tentar(function () {
-                // Radius: quanto maior, menos curva. Slider 0-100 -> raio 4000..700
-                cc.property("Radius").setValue(4000 - p.curvatura * 33);
+                // Radius por indice/matchName (displayName muda com o idioma):
+                // quanto maior, menos curva. Slider 0-100 -> raio 4000..700
+                var raioProp = null, pi;
+                for (pi = 1; pi <= cc.numProperties; pi++) {
+                    var cand = cc.property(pi);
+                    if (cand && (cand.matchName === "CC Cylinder-0001" || pi === 1)) { raioProp = cand; break; }
+                }
+                if (raioProp) raioProp.setValue(4000 - p.curvatura * 33);
             });
         }
     }
@@ -493,12 +690,11 @@ var CARROSSEL = (function () {
             tentar(function () { g.property("ADBE Camera Aperture").setValue(38); });
             tentar(function () { g.property("ADBE Camera Blur Level").setValue(72); });
         });
-        if (p.cameraViva) {
+        if (p.cameraViva && !cfg.modoLeve) {
             var pos = prop(camera, "ADBE Position").value;
-            prop(camera, "ADBE Position").expression =
-                "var t=time;[" + pos[0] + "+Math.sin(t*0.45)*" + Math.round(W * 0.012) + "," +
+            setExpression(prop(camera, "ADBE Position"), "var t=time;[" + pos[0] + "+Math.sin(t*0.45)*" + Math.round(W * 0.012) + "," +
                 pos[1] + "+Math.cos(t*0.32)*" + Math.round(H * 0.008) + "," +
-                pos[2] + "+Math.sin(t*0.26)*" + Math.round(H * 0.05) + "];";
+                pos[2] + "+Math.sin(t*0.26)*" + Math.round(H * 0.05) + "];", "posicao da camera");
         }
     }
     function entradaExpr(cfg, i) {
@@ -508,21 +704,17 @@ var CARROSSEL = (function () {
                "var sp=1-Math.pow(1-e,3)+Math.sin(e*Math.PI)*0.07*(1-e);";
     }
     function blurVelocidade(cfg, rig, sliderNome, divisor) {
-        if (!premium(cfg).ativo) return;
+        // .velocity e a expressao mais cara do ORBE: modo leve desliga.
+        if (!premium(cfg).ativo || cfg.modoLeve) return;
         var blur = efeito(rig, "ADBE Gaussian Blur 2");
         if (!blur) return;
         tentar(function () {
-            blur.property(1).expression =
-                "var v=Math.abs(thisComp.layer('CONTROLE').effect('" + sliderNome + "')(1).velocity);" +
-                "clamp(v/" + divisor + ",0,14);";
+            setExpression(blur.property(1), "var v=Math.abs(thisComp.layer('CONTROLE').effect('" + sliderNome + "')(1).velocity);" +
+                "clamp(v/" + divisor + ",0,14);", "desfoque por velocidade");
         });
     }
     function tamanhoCard(cfg) {
-        var W = cfg.largura, H = cfg.altura, aspecto = cfg.cardAspecto || 0.8;
-        var cardH = (W > H ? H * 0.74 : H * 0.6);
-        var cardW = cardH * aspecto;
-        if (cardW > W * 0.78) { cardW = W * 0.78; cardH = cardW / aspecto; }
-        return { w: Math.round(cardW), h: Math.round(cardH) };
+        return ORBE_DOMAIN.tamanhoCard(cfg.largura, cfg.altura, cfg.cardAspecto);
     }
     function controlesComuns(controle, cfg) {
         var av = cfg.avancado || {};
@@ -649,22 +841,22 @@ var CARROSSEL = (function () {
                     "var inc=c.effect('Inclinacao')(1);" +
                     "var a=degreesToRadians(rot+" + (i * passo + extra) + ");";
                 if (vertical) {
-                    try { prop(rig, "ADBE Position").expression = base +
-                        "[thisComp.width/2,thisComp.height/2+Math.sin(a)*r,-Math.cos(a)*r];";
-                    prop(rig, "ADBE Rotate X").expression = base + "-(rot+" + (i * passo + extra) + ");"; } catch (ePos) {}
+                    try { setExpression(prop(rig, "ADBE Position"), base +
+                        "[thisComp.width/2,thisComp.height/2+Math.sin(a)*r,-Math.cos(a)*r];", "posicao do card");
+                    setExpression(prop(rig, "ADBE Rotate X"), base + "-(rot+" + (i * passo + extra) + ");", "rotacao X do card"); } catch (ePos) {}
                 } else {
-                    try { prop(rig, "ADBE Position").expression = base +
-                        "[thisComp.width/2+Math.sin(a)*r,thisComp.height/2+inc*4,-Math.cos(a)*r];";
-                    prop(rig, "ADBE Rotate Y").expression = base + "-(rot+" + (i * passo + extra) + ");"; } catch (ePos2) {}
+                    try { setExpression(prop(rig, "ADBE Position"), base +
+                        "[thisComp.width/2+Math.sin(a)*r,thisComp.height/2+inc*4,-Math.cos(a)*r];", "posicao do card");
+                    setExpression(prop(rig, "ADBE Rotate Y"), base + "-(rot+" + (i * passo + extra) + ");", "rotacao Y do card"); } catch (ePos2) {}
                 }
-                try { prop(rig, "ADBE Scale").expression = base + entradaExpr(cfg, i) +
+                try { setExpression(prop(rig, "ADBE Scale"), base + entradaExpr(cfg, i) +
                     "var f=(Math.cos(a)+1)/2;var eg=c.effect('EscalaGlobal')(1);" +
                     "var ef=c.effect('EscalaFundo')(1);var ex=c.effect('Expoente')(1);" +
                     "var s=eg*(ef+(100-ef)*Math.pow(f,ex))/100" +
-                    (premium(cfg).entrada ? "*sp" : "") + ";[s,s];"; } catch (eEsc) {}
-                try { prop(rig, "ADBE Opacity").expression = base + (verso
+                    (premium(cfg).entrada ? "*sp" : "") + ";[s,s];", "escala do card"); } catch (eEsc) {}
+                try { setExpression(prop(rig, "ADBE Opacity"), base + (verso
                     ? "clamp(linear(Math.cos(a),-0.25,0.35,0,100),0,100);"
-                    : "clamp(linear(Math.cos(a),-1,1,c.effect('OpacidadeFundo')(1),100),0,100);"); } catch (eOp) {}
+                    : "clamp(linear(Math.cos(a),-1,1,c.effect('OpacidadeFundo')(1),100),0,100);"), "opacidade do card"); } catch (eOp) {}
             }
         }
         try { pRot = controle.property('ADBE Effect Parade').property('Rotacao').property(1); } catch (eR) {}
@@ -703,32 +895,30 @@ var CARROSSEL = (function () {
                 "var total=" + total + ";var x=((" + (i * passo) + "+d+total/2)%total+total)%total-total/2;";
             var eixoExpr = vertical ? "thisComp.height" : "thisComp.width";
             if (vertical) {
-                try { prop(rig, "ADBE Position").expression = base +
-                    "[thisComp.width/2,thisComp.height/2+x,-Math.abs(x)*0.22];";
-                prop(rig, "ADBE Rotate X").expression =
-                    "clamp(linear(position[1]-thisComp.height/2,-thisComp.height/2,thisComp.height/2,-26,26),-26,26);"; } catch (eLin) {}
+                try { setExpression(prop(rig, "ADBE Position"), base +
+                    "[thisComp.width/2,thisComp.height/2+x,-Math.abs(x)*0.22];", "posicao do card");
+                setExpression(prop(rig, "ADBE Rotate X"), "clamp(linear(position[1]-thisComp.height/2,-thisComp.height/2,thisComp.height/2,-26,26),-26,26);", "rotacao X do card"); } catch (eLin) {}
             } else {
-                try { prop(rig, "ADBE Position").expression = base +
-                    "[thisComp.width/2+x,thisComp.height/2,-Math.abs(x)*0.22];";
-                prop(rig, "ADBE Rotate Y").expression =
-                    "clamp(linear(position[0]-thisComp.width/2,-thisComp.width/2,thisComp.width/2,26,-26),-26,26);"; } catch (eLin2) {}
+                try { setExpression(prop(rig, "ADBE Position"), base +
+                    "[thisComp.width/2+x,thisComp.height/2,-Math.abs(x)*0.22];", "posicao do card");
+                setExpression(prop(rig, "ADBE Rotate Y"), "clamp(linear(position[0]-thisComp.width/2,-thisComp.width/2,thisComp.width/2,26,-26),-26,26);", "rotacao Y do card"); } catch (eLin2) {}
             }
             if (exponencial) {
-                prop(rig, "ADBE Scale").expression = base +
+                setExpression(prop(rig, "ADBE Scale"), base +
                     "var eg=c.effect('EscalaGlobal')(1);" +
-                    "var s=clamp(eg*Math.pow(1.85,x/" + passo + "),14,210);[s,s];";
-                prop(rig, "ADBE Opacity").expression = base +
+                    "var s=clamp(eg*Math.pow(1.85,x/" + passo + "),14,210);[s,s];", "escala do card");
+                setExpression(prop(rig, "ADBE Opacity"), base +
                     "var of=c.effect('OpacidadeFundo')(1);" +
-                    "clamp(linear(Math.abs(x),0," + eixo + "*0.62,100,of),of,100);";
+                    "clamp(linear(Math.abs(x),0," + eixo + "*0.62,100,of),of,100);", "opacidade do card");
             } else {
-                prop(rig, "ADBE Scale").expression = base +
+                setExpression(prop(rig, "ADBE Scale"), base +
                     "var eg=c.effect('EscalaGlobal')(1);var ef=c.effect('EscalaFundo')(1);" +
                     "var ex=c.effect('Expoente')(1);" +
                     "var f=clamp(1-Math.abs(x)/(" + eixoExpr + "*0.55),0,1);" +
-                    "var s=eg*(ef+(100-ef)*Math.pow(f,ex))/100;[s,s];";
-                prop(rig, "ADBE Opacity").expression = base +
+                    "var s=eg*(ef+(100-ef)*Math.pow(f,ex))/100;[s,s];", "escala do card");
+                setExpression(prop(rig, "ADBE Opacity"), base +
                     "var of=c.effect('OpacidadeFundo')(1);" +
-                    "clamp(linear(Math.abs(x),0," + eixoExpr + "*0.6,100,of),of,100);";
+                    "clamp(linear(Math.abs(x),0," + eixoExpr + "*0.6,100,of),of,100);", "opacidade do card");
             }
         }
         keyframesGiro(cfg, pDesl, dur, n, total, -1);
@@ -758,13 +948,13 @@ var CARROSSEL = (function () {
                 "var ini=c.effect('Inicio')(1)/100*360;var fim=c.effect('Fim')(1)/100*360;" +
                 "var ang=c.effect('Rotacao')(1)+c.effect('DeslocamentoInicial')(1)+effect('Offset')(1)" +
                 "+ini+(fim-ini)*" + i + "/" + denom + ";var a=degreesToRadians(ang);";
-            prop(rig, "ADBE Position").expression = base +
-                "[thisComp.width/2+Math.sin(a)*r,thisComp.height/2-Math.cos(a)*r];";
+            setExpression(prop(rig, "ADBE Position"), base +
+                "[thisComp.width/2+Math.sin(a)*r,thisComp.height/2-Math.cos(a)*r];", "posicao do card");
             if (cfg.opcoes && cfg.opcoes.alinharCentro) {
-                prop(rig, "ADBE Rotate Z").expression = base + "ang;";
+                setExpression(prop(rig, "ADBE Rotate Z"), base + "ang;", "rotacao do card");
             }
-            prop(rig, "ADBE Scale").expression =
-                "var s=thisComp.layer('CONTROLE').effect('EscalaGlobal')(1);[s,s];";
+            setExpression(prop(rig, "ADBE Scale"), (cfg.modoLeve ? "posterizeTime(0);" : "") +
+                "var s=thisComp.layer('CONTROLE').effect('EscalaGlobal')(1);[s,s];", "escala do card");
         }
         try { pRot = controle.property('ADBE Effect Parade').property('Rotacao').property(1); } catch (eR2) {}
         keyframesGiro(cfg, pRot, dur, n, 360, 1);
@@ -792,35 +982,35 @@ var CARROSSEL = (function () {
                 "var u=((" + (i / n) + "+c.effect('Progresso')(1)" +
                 "+c.effect('DeslocamentoInicial')(1)/360+effect('Offset')(1)/360)%1+1)%1;";
             if (formaCaminho === "s") {
-                prop(rig, "ADBE Position").expression = base +
+                setExpression(prop(rig, "ADBE Position"), base +
                     "var amp=c.effect('Amplitude')(1);" +
                     "[-" + Math.round(W * 0.18) + "+u*(thisComp.width+" + Math.round(W * 0.36) + ")," +
-                    "thisComp.height/2+Math.sin(u*Math.PI*4)*amp];";
-                prop(rig, "ADBE Rotate Z").expression = base +
+                    "thisComp.height/2+Math.sin(u*Math.PI*4)*amp];", "posicao do card");
+                setExpression(prop(rig, "ADBE Rotate Z"), base +
                     "var amp=c.effect('Amplitude')(1);" +
-                    "radiansToDegrees(Math.atan(Math.cos(u*Math.PI*4)*amp*Math.PI*4/thisComp.width));";
-                prop(rig, "ADBE Opacity").expression = base +
-                    "clamp(linear(Math.min(u,1-u),0,0.08,0,100),0,100);";
+                    "radiansToDegrees(Math.atan(Math.cos(u*Math.PI*4)*amp*Math.PI*4/thisComp.width));", "rotacao do card");
+                setExpression(prop(rig, "ADBE Opacity"), base +
+                    "clamp(linear(Math.min(u,1-u),0,0.08,0,100),0,100);", "opacidade do card");
             } else if (formaCaminho === "quadrado") {
-                prop(rig, "ADBE Position").expression = base +
+                setExpression(prop(rig, "ADBE Position"), base +
                     "var hw=" + hw + ";var hh=" + hh + ";var cx=thisComp.width/2;var cy=thisComp.height/2;" +
                     "var x,y;" +
                     "if(u<" + f1 + "){x=cx-hw+u/" + f1 + "*2*hw;y=cy-hh;}" +
                     "else if(u<" + f2 + "){x=cx+hw;y=cy-hh+(u-" + f1 + ")/" + (f2 - f1) + "*2*hh;}" +
                     "else if(u<" + f3 + "){x=cx+hw-(u-" + f2 + ")/" + (f3 - f2) + "*2*hw;y=cy+hh;}" +
-                    "else{x=cx-hw;y=cy+hh-(u-" + f3 + ")/" + (1 - f3) + "*2*hh;}[x,y];";
-                prop(rig, "ADBE Rotate Z").expression = base +
-                    "u<" + f1 + "?0:(u<" + f2 + "?90:(u<" + f3 + "?180:270));";
+                    "else{x=cx-hw;y=cy+hh-(u-" + f3 + ")/" + (1 - f3) + "*2*hh;}[x,y];", "posicao do card");
+                setExpression(prop(rig, "ADBE Rotate Z"), base +
+                    "u<" + f1 + "?0:(u<" + f2 + "?90:(u<" + f3 + "?180:270));", "rotacao do card");
             } else {
-                prop(rig, "ADBE Position").expression = base +
+                setExpression(prop(rig, "ADBE Position"), base +
                     "var a=u*Math.PI*2;" +
-                    "[thisComp.width/2+Math.sin(a)*" + rx + ",thisComp.height/2-Math.cos(a)*" + ry + "];";
-                prop(rig, "ADBE Rotate Z").expression = base +
+                    "[thisComp.width/2+Math.sin(a)*" + rx + ",thisComp.height/2-Math.cos(a)*" + ry + "];", "posicao do card");
+                setExpression(prop(rig, "ADBE Rotate Z"), base +
                     "var a=u*Math.PI*2;" +
-                    "radiansToDegrees(Math.atan2(Math.sin(a)*" + ry + ",Math.cos(a)*" + rx + "));";
+                    "radiansToDegrees(Math.atan2(Math.sin(a)*" + ry + ",Math.cos(a)*" + rx + "));", "rotacao do card");
             }
-            prop(rig, "ADBE Scale").expression =
-                "var s=thisComp.layer('CONTROLE').effect('EscalaGlobal')(1);[s,s];";
+            setExpression(prop(rig, "ADBE Scale"), (cfg.modoLeve ? "posterizeTime(0);" : "") +
+                "var s=thisComp.layer('CONTROLE').effect('EscalaGlobal')(1);[s,s];", "escala do card");
         }
         keyframesGiro(cfg, pProg, dur, n, 1, 1);
         try { comp.openInViewer(); } catch (e) {}
@@ -850,18 +1040,15 @@ var CARROSSEL = (function () {
             var cy = margem + row * (cellH + gap) + cellH / 2;
             var tam = tamanhoCard(cfg);
             var escBase = Math.min(cellW / tam.w, cellH / tam.h) * 100;
-            prop(rig, "ADBE Position").expression =
-                "var c=thisComp.layer('CONTROLE');var f=c.effect('Flutuacao')(1);" +
-                "[" + cx + "," + cy + "+Math.sin(time*1.4+" + (i * 0.7).toFixed(2) + ")*f];";
-            prop(rig, "ADBE Scale").expression =
-                "var c=thisComp.layer('CONTROLE');" +
+            setExpression(prop(rig, "ADBE Position"), "var c=thisComp.layer('CONTROLE');var f=c.effect('Flutuacao')(1);" +
+                "[" + cx + "," + cy + "+Math.sin(time*1.4+" + (i * 0.7).toFixed(2) + ")*f];", "posicao do card");
+            setExpression(prop(rig, "ADBE Scale"), "var c=thisComp.layer('CONTROLE');" +
                 "var atraso=" + i + "*c.effect('AtrasoEntrada')(1)/100;" +
                 "var e=clamp((time-atraso)/0.7,0,1);" +
                 "var sp=1-Math.pow(1-e,3)+Math.sin(e*Math.PI)*0.06*(1-e);" +
-                "var s=" + escBase.toFixed(2) + "*c.effect('EscalaGlobal')(1)/100*sp;[s,s];";
-            prop(rig, "ADBE Opacity").expression =
-                "var atraso=" + i + "*thisComp.layer('CONTROLE').effect('AtrasoEntrada')(1)/100;" +
-                "clamp((time-atraso)/0.45,0,1)*100;";
+                "var s=" + escBase.toFixed(2) + "*c.effect('EscalaGlobal')(1)/100*sp;[s,s];", "escala do card");
+            setExpression(prop(rig, "ADBE Opacity"), "var atraso=" + i + "*thisComp.layer('CONTROLE').effect('AtrasoEntrada')(1)/100;" +
+                "clamp((time-atraso)/0.45,0,1)*100;", "opacidade do card");
             if (premium(cfg).ativo) tentar(function () { material3D(rig, cfg); });
         }
         try { comp.openInViewer(); } catch (e) {}
@@ -883,9 +1070,12 @@ var CARROSSEL = (function () {
                 nova.name = camada.name;
                 encaixar(nova, camada.source, tam.w, tam.h, tam.w / 2, tam.h / 2, cfg.duracao);
             } else {
-                forma(comp, "Fundo card", "retangulo", tam.w, tam.h, 24,
-                      cfg._cores.fundo, 100, tam.w / 2, tam.h / 2);
-                avisos.push("Camada '" + camada.name + "' sem fonte; virou card de cor.");
+                // O preflight em criar() ja recusa; aqui e defesa em
+                // profundidade, nunca card de cor fingindo ser foto.
+                throw erro("CAMADA_SEM_FONTE",
+                    "Camada '" + camada.name + "' sem foto/video (texto, forma, " +
+                    "camera, luz ou nulo). Desmarque e selecione so camadas " +
+                    "com foto, video ou comp. Nada foi mantido.");
             }
             if (premium(cfg).ativo && cfg.opcoes && cfg.opcoes.moldura !== false) {
                 var borda = forma(comp, "Moldura", "retangulo", tam.w - 4, tam.h - 4, 22,
@@ -947,10 +1137,123 @@ var CARROSSEL = (function () {
         return { master: master, slides: comps };
     }
     var passoAtual = "inicio";
+    // Marcador de identidade na pasta criada: reaplicar o mesmo conteudo
+    // nao duplica; Remover acha exatamente o que esta operacao criou.
+    function marcador(operacaoId, renderComps) {
+        return "ORBE_ID=" + operacaoId + ";ORBE_COMPS=" + (renderComps || []).join("|");
+    }
+    function acharPorOperacao(operacaoId) {
+        if (!operacaoId) return null;
+        for (var i = 1; i <= app.project.numItems; i++) {
+            var item = app.project.item(i);
+            var comentario = "";
+            try { comentario = item.comment || ""; } catch (e) {}
+            if (comentario.indexOf("ORBE_ID=" + operacaoId) === 0) return item;
+        }
+        return null;
+    }
+    function compsDoMarcador(pasta) {
+        var comentario = "";
+        try { comentario = pasta.comment || ""; } catch (e) {}
+        var m = comentario.match(/ORBE_COMPS=([^;]*)/);
+        if (!m || !m[1]) return [];
+        return m[1].split("|");
+    }
+    function descendentes(pasta, saida) {
+        saida = saida || [];
+        if (!pasta || !pasta.numItems) return saida;
+        for (var i = 1; i <= pasta.numItems; i++) {
+            var item = pasta.item(i);
+            saida.push(item);
+            descendentes(item, saida);
+        }
+        return saida;
+    }
+    function remover(json) {
+        var dados = parse(json);
+        var pasta = acharPorOperacao(dados.operacaoId) ||
+            (dados.pasta ? acharItem(dados.pasta) : null);
+        if (!pasta) {
+            throw erro("NAO_ENCONTRADO",
+                "Nao encontrei o carrossel criado neste projeto. Ele pode ja ter sido removido.");
+        }
+        var itens = descendentes(pasta, []);
+        var conjunto = [], i, j, k;
+        for (i = 0; i < itens.length; i++) conjunto.push(itens[i]);
+        conjunto.push(pasta);
+        app.beginUndoGroup("ORBE: Remover carrossel");
+        try {
+            // Camadas em outras comps que apontam p/ comps do ORBE saem junto
+            // (ex.: a camada na comp do usuario no modo selecionadas).
+            for (i = 1; i <= app.project.numItems; i++) {
+                var comp = app.project.item(i);
+                if (!(comp instanceof CompItem)) continue;
+                var dentro = false;
+                for (j = 0; j < conjunto.length; j++) {
+                    if (conjunto[j] === comp) { dentro = true; break; }
+                }
+                if (dentro) continue;
+                for (j = comp.numLayers; j >= 1; j--) {
+                    var camada = comp.layer(j);
+                    if (!camada.source) continue;
+                    for (k = 0; k < conjunto.length; k++) {
+                        if (camada.source === conjunto[k]) {
+                            try { camada.remove(); } catch (eCam) {}
+                            break;
+                        }
+                    }
+                }
+            }
+            for (i = itens.length - 1; i >= 0; i--) {
+                try { if (itens[i].remove) itens[i].remove(); } catch (eItem) {}
+            }
+            try { if (pasta.remove) pasta.remove(); } catch (ePasta) {}
+            app.endUndoGroup();
+        } catch (e) {
+            try { app.endUndoGroup(); } catch (e2) {}
+            if (e && e.code) throw e;
+            throw erro("REMOVER_FALHOU", "Falhou ao remover: " + String(e && e.message || e));
+        }
+        // Leitura de volta: nada do marcador pode sobrar.
+        if (acharPorOperacao(dados.operacaoId)) {
+            throw erro("VERIFICACAO_FALHOU",
+                "Removi, mas ainda achei resto do carrossel no projeto. Confira e tente de novo.");
+        }
+        return stringify({ ok: true, removidos: conjunto.length,
+            message: "Carrossel removido (" + conjunto.length +
+                     " itens). Um Ctrl+Z desfaz a remocao." });
+    }
     function criar(json) {
+        reiniciarExpressoes();
         var cfg = parse(json), avisos = [];
-        var MAPA_MODOS = { coverflow: "linear", curvedwall: "cilindro", orbit: "circular2d",
-                           stack: "slides", esfera: "circular2d", cccylinder: "cilindro", graderadial: "circular2d", grademorph: "slides", gradeesfera: "circular2d", screenwall: "grade", sequenciador: "slides", textcarousel: "texto3d" };
+        var operacaoId = cfg.operacaoId || ORBE_DOMAIN.operacaoId(cfg);
+        var jaExiste = acharPorOperacao(operacaoId);
+        if (jaExiste) {
+            var compsExistentes = compsDoMarcador(jaExiste);
+            var conferidasExistentes = 0, ce;
+            for (ce = 0; ce < compsExistentes.length; ce++) {
+                var compExistente = acharItem(compsExistentes[ce]);
+                if (compExistente && compExistente instanceof CompItem &&
+                    compExistente.numLayers > 0) {
+                    conferirExpressoesDaComp(compExistente);
+                    conferidasExistentes++;
+                }
+            }
+            if (!(compsExistentes.length && conferidasExistentes === compsExistentes.length)) {
+                throw erro("VERIFICACAO_FALHOU",
+                    "A pasta '" + jaExiste.name + "' deste carrossel existe, mas nao " +
+                    "confirmei a comp dentro dela. Remova essa pasta no projeto ou " +
+                    "mude algo no painel e crie de novo.");
+            }
+            if (compsExistentes.length && conferidasExistentes === compsExistentes.length) {
+                return stringify({ ok: true, jaExistia: true,
+                    operacaoId: operacaoId, pasta: jaExiste.name,
+                    renderComps: compsExistentes, conferidas: conferidasExistentes,
+                    message: "Pronto: esse carrossel ja estava criado e foi conferido " +
+                             "no projeto, sem duplicar. Mude algo e crie de novo, ou use Remover." });
+            }
+        }
+        var MAPA_MODOS = ORBE_DOMAIN.mapaModos;
         if (MAPA_MODOS[cfg.modo]) {
             if (cfg.modo === "cccylinder") { cfg.opcoes = cfg.opcoes || {}; cfg.opcoes.curvatura = 100; }
             cfg.modoOriginal = cfg.modo; cfg.modo = MAPA_MODOS[cfg.modo];
@@ -961,23 +1264,42 @@ var CARROSSEL = (function () {
                        destaque: hex(cfg.cores.destaque) };
         var selecionadas = cfg.fonteItens === "selecionadas" && cfg.modo !== "slides";
         if (!selecionadas && (!cfg.slides || cfg.slides.length < 2)) {
-            throw new Error("Preencha pelo menos 2 cards.");
+            throw erro("SEM_CARDS", "Preencha pelo menos 2 cards.");
         }
-        app.beginUndoGroup("Criar carrossel animado");
+        // Snapshot p/ rollback: se falhar no meio, remove o que foi criado
+        // nesta chamada (nada do que ja existia no projeto e tocado).
+        var itensAntes = [], qi;
+        for (qi = 1; qi <= app.project.numItems; qi++) itensAntes.push(app.project.item(qi));
+        var camadaNaCompDele = null;
+        app.beginUndoGroup("ORBE: Criar carrossel");
         try {
-            var renderComps = [], mensagem = "", pastaNome = "";
+            var renderComps = [], mensagem = "", pastaNome = "", pastaCriada = null;
             if (selecionadas) {
                 passoAtual = "ler camadas selecionadas";
                 var compAtiva = app.project.activeItem;
                 if (!compAtiva || !(compAtiva instanceof CompItem)) {
-                    throw new Error("Abra uma composicao e selecione as camadas do carrossel.");
+                    throw erro("SEM_COMP_ATIVA", "Abra uma composicao e selecione as camadas do carrossel.");
                 }
                 var sel = compAtiva.selectedLayers || [];
                 if (sel.length < 2) {
-                    throw new Error("Selecione pelo menos 2 camadas na comp ativa (Ctrl+clique).");
+                    throw erro("SEM_SELECAO", "Selecione pelo menos 2 camadas na comp ativa (Ctrl+clique).");
+                }
+                // Preflight: camada sem source (texto, forma, camera, luz,
+                // nulo) nao vira card de cor disfarcado de foto. Recusa
+                // antes de criar qualquer pasta/card, nomeando as camadas.
+                var semFonte = [], si;
+                for (si = 0; si < sel.length; si++) {
+                    if (!sel[si].source) semFonte.push(sel[si].name);
+                }
+                if (semFonte.length) {
+                    throw erro("CAMADA_SEM_FONTE",
+                        semFonte.length + " camada(s) selecionada(s) sem foto/video " +
+                        "(texto, forma, camera, luz ou nulo): " + semFonte.join(", ") +
+                        ". Desmarque essas camadas e selecione so camadas com " +
+                        "foto, video ou comp. Nada foi criado.");
                 }
                 var pastaSel = app.project.items.addFolder(nomeUnico("Carrossel - " + slug(cfg.titulo)));
-                pastaNome = pastaSel.name;
+                pastaNome = pastaSel.name; pastaCriada = pastaSel;
                 passoAtual = "precompar camadas selecionadas";
                 var pastaCardsSel = app.project.items.addFolder("Cards e midias");
                 pastaCardsSel.parentFolder = pastaSel;
@@ -1002,6 +1324,14 @@ var CARROSSEL = (function () {
                 tentar(function () {
                     var camadaCarrossel = compAtiva.layers.add(mainSel);
                     camadaCarrossel.name = "ORBE - " + mainSel.name;
+                    // Sem zerar, a camada nasce na agulha (CTI) conforme a
+                    // preferencia do AE e o carrossel comeca deslocado.
+                    camadaCarrossel.startTime = 0;
+                    try { camadaCarrossel.inPoint = 0; } catch (eIn) {}
+                    try {
+                        camadaCarrossel.outPoint = Math.min(mainSel.duration,
+                                                             compAtiva.duration);
+                    } catch (eOut) {}
                     var esc = Math.min(compAtiva.width / mainSel.width,
                                        compAtiva.height / mainSel.height) * 100;
                     camadaCarrossel.property("ADBE Transform Group")
@@ -1009,13 +1339,33 @@ var CARROSSEL = (function () {
                     camadaCarrossel.property("ADBE Transform Group")
                         .property("ADBE Position").setValue([compAtiva.width / 2, compAtiva.height / 2]);
                     camadaCarrossel.moveToBeginning();
+                    camadaNaCompDele = camadaCarrossel;
                 });
-                mensagem = "Pronto: " + sel.length + " fotos/videos viraram " + sel.length + " cards na sequencia exclusiva '" +
-                    mainSel.name + "'. Ele ja entrou na sua composicao como camada no topo, e as fotos ficaram guardadas em Cards e midias.";
+                // Leitura de volta: conta cards reais e confere a camada.
+                var cardsReais = 0, li;
+                for (li = 1; li <= mainSel.numLayers; li++) {
+                    if (/^Card \d/.test(mainSel.layer(li).name)) cardsReais++;
+                }
+                if (!acharItem(mainSel.name) || cardsReais < 1) {
+                    throw erro("VERIFICACAO_FALHOU", "Criei a comp mas nao confirmei os cards nela. Nada foi mantido; tente de novo.");
+                }
+                mensagem = "Pronto: " + sel.length + " camada(s) selecionada(s) viraram " +
+                    cardsReais + " cards conferidos na comp exclusiva '" +
+                    mainSel.name + "'.";
+                if (camadaNaCompDele && camadaNaCompDele.containingComp === compAtiva &&
+                    Math.abs(camadaNaCompDele.startTime || 0) < 0.001) {
+                    mensagem += " Ele entrou na sua composicao como camada no topo, comecando no tempo zero, e as midias ficaram guardadas em Cards e midias.";
+                } else if (camadaNaCompDele && camadaNaCompDele.containingComp === compAtiva) {
+                    avisos.push("O carrossel entrou na sua composicao, mas nao confirmei o inicio no tempo zero (startTime=" +
+                                camadaNaCompDele.startTime + "s); confira a camada na timeline.");
+                } else {
+                    avisos.push("Nao consegui adicionar o carrossel na sua composicao; arraste a comp '" +
+                                mainSel.name + "' pra dentro dela.");
+                }
             } else {
                 passoAtual = "criar pastas";
                 var pasta = app.project.items.addFolder(nomeUnico("Carrossel - " + slug(cfg.titulo)));
-                pastaNome = pasta.name;
+                pastaNome = pasta.name; pastaCriada = pasta;
                 var pastaCards = app.project.items.addFolder("Cards e midias");
                 pastaCards.parentFolder = pasta;
                 if (cfg.modo === "slides") {
@@ -1052,20 +1402,61 @@ var CARROSSEL = (function () {
                         "comps 'Midia 01...' ou pelo botao Atualizar midias.";
                 }
             }
+            // Leitura de volta geral: expressoes sem erro e comp(s) de
+            // render existem de verdade? Expressao quebrada barra aqui e
+            // o rollback abaixo remove tudo que foi criado.
+            passoAtual = "conferir resultado";
+            conferirExpressoes();
+            var conferidas = 0, ci;
+            for (ci = 0; ci < renderComps.length; ci++) {
+                var compConf = acharItem(renderComps[ci]);
+                if (compConf && compConf instanceof CompItem && compConf.numLayers > 0) conferidas++;
+            }
+            if (!renderComps.length || conferidas < renderComps.length) {
+                throw erro("VERIFICACAO_FALHOU", "Nao confirmei a comp criada no projeto. Nada foi mantido; tente de novo.");
+            }
+            if (pastaCriada) {
+                try { pastaCriada.comment = marcador(operacaoId, renderComps); } catch (eMarc) {}
+            }
             app.endUndoGroup();
             if (avisos.length) mensagem += "\nAvisos: " + avisos.join(" | ");
-            return stringify({ ok: true, message: mensagem, pasta: pastaNome, renderComps: renderComps });
+            return stringify({ ok: true, message: mensagem, pasta: pastaNome,
+                               operacaoId: operacaoId,
+                               renderComps: renderComps, conferidas: conferidas });
         } catch (e) {
+            // Rollback: remove camada na comp dele e itens criados nesta chamada.
+            try { if (camadaNaCompDele) camadaNaCompDele.remove(); } catch (eCam) {}
+            try {
+                var novos = [], ni, jaExistia;
+                for (ni = 1; ni <= app.project.numItems; ni++) {
+                    var itemNovo = app.project.item(ni);
+                    jaExistia = false;
+                    for (var oi = 0; oi < itensAntes.length; oi++) {
+                        if (itensAntes[oi] === itemNovo) { jaExistia = true; break; }
+                    }
+                    if (!jaExistia) novos.push(itemNovo);
+                }
+                for (ni = novos.length - 1; ni >= 0; ni--) {
+                    try { if (novos[ni].remove) novos[ni].remove(); } catch (eRem) {}
+                }
+            } catch (eRb) {}
             try { app.endUndoGroup(); } catch (e2) {}
-            throw new Error("[" + passoAtual + "] " + e.toString());
+            if (e && e.code === "EXPRESSAO_INVALIDA") {
+                throw erro(e.code, e.message +
+                    " O que tinha sido criado foi removido (rollback).");
+            }
+            if (e && e.code) throw e;
+            throw erro("CRIAR_FALHOU", "Falhou em '" + passoAtual + "': " +
+                       String(e && e.message || e) + " O que tinha sido criado foi removido.");
         }
     }
     function atualizarMidias(json) {
+        reiniciarExpressoes();
         var dados = parse(json), avisos = [], trocadas = 0;
         cacheMidia = {};
         var pasta = acharItem(dados.pasta);
         var pastaCards = pasta ? acharNaPasta(pasta, "Cards e midias") : null;
-        app.beginUndoGroup("Atualizar midias do carrossel");
+        app.beginUndoGroup("ORBE: Atualizar midias");
         try {
             for (var i = 0; i < dados.slides.length; i++) {
                 var caminho = dados.slides[i].imagem;
@@ -1084,41 +1475,103 @@ var CARROSSEL = (function () {
                     camada = comp.layers.add(item);
                     camada.name = "MIDIA";
                 }
-                encaixar(camada, item, comp.width, comp.height, comp.width / 2, comp.height / 2, comp.duration);
-                trocadas++;
+                encaixar(camada, item, comp.width, comp.height, comp.width / 2, comp.height / 2, comp.duration, dados);
+                if (camada.source === item) trocadas++;
+                else avisos.push("Midia " + pad(i + 1) + " nao confirmou a troca.");
             }
+            conferirExpressoes();
             app.endUndoGroup();
         } catch (e) {
             try { app.endUndoGroup(); } catch (e2) {}
-            throw e;
+            if (e && e.code === "EXPRESSAO_INVALIDA") {
+                throw erro(e.code, e.message +
+                    " Use um Ctrl+Z para desfazer a atualizacao.");
+            }
+            if (e && e.code) throw e;
+            throw erro("ATUALIZAR_FALHOU", "Falhou ao atualizar midias: " + String(e && e.message || e));
         }
-        var msg = trocadas + " midia(s) atualizada(s) nos cards, sem refazer o carrossel.";
+        var msg = trocadas + " midia(s) atualizada(s) e conferida(s) nos cards, sem refazer o carrossel.";
         if (avisos.length) msg += "\nAvisos: " + avisos.join(" | ");
-        return stringify({ ok: trocadas > 0, message: msg });
+        return stringify({ ok: trocadas > 0,
+                           code: trocadas > 0 ? undefined : "NENHUMA_MIDIA_TROCADA",
+                           message: trocadas > 0 ? msg : "Nenhuma midia foi trocada. " + msg });
     }
     function render(json) {
         var dados = parse(json);
-        if (!dados.comps || !dados.comps.length) throw new Error("Crie o carrossel antes de renderizar.");
+        if (!dados.comps || !dados.comps.length) throw erro("SEM_COMP", "Crie o carrossel antes de renderizar.");
         var pastaSaida = Folder.selectDialog("Escolha a pasta para salvar os videos do carrossel");
-        if (!pastaSaida) return stringify({ ok: false, message: "Render cancelado: nenhuma pasta escolhida." });
+        if (!pastaSaida) return stringify({ ok: false, cancelado: true, code: "CANCELADO", message: "Render cancelado: nenhuma pasta escolhida." });
+        // Templates PT/EN: tenta os nomes conhecidos nos dois idiomas e,
+        // se nenhum existir nesta instalacao, degrada com aviso claro
+        // (fila com o padrao do AE) em vez de falhar calado.
         var templates = ["H.264 - Match Render Settings - 15 Mbps",
-                         "H.264 - Match Render Settings - 40 Mbps", "H.264"];
-        var adicionadas = 0;
+                         "H.264 - Match Render Settings - 40 Mbps", "H.264",
+                         "H.264 - Corresponder as configuracoes de renderizacao - 15 Mbps",
+                         "H.264 - Corresponder às configurações de renderização - 15 Mbps",
+                         "H.264 - Corresponder às configurações de renderização - 40 Mbps"];
+        // Por comp, nao so a ultima: quem ficou sem H.264 e quem nao foi
+        // achada entra no aviso com nome. O objeto outputModule fica
+        // stale depois de applyTemplate: reler com outputModule(1) antes
+        // de gravar o arquivo e conferir de volta o que ficou na fila.
+        var adicionadas = 0, semH264 = [], faltantes = [], naoConferidas = [];
         for (var i = 0; i < dados.comps.length; i++) {
             var comp = acharItem(dados.comps[i]);
-            if (!comp || !(comp instanceof CompItem)) continue;
+            if (!comp || !(comp instanceof CompItem)) {
+                faltantes.push(String(dados.comps[i]));
+                continue;
+            }
             var item = app.project.renderQueue.items.add(comp);
             var saida = item.outputModule(1);
             var usouH264 = false;
+            var disponiveis = null;
+            try { disponiveis = saida.templates; } catch (eTpls) {}
             for (var t = 0; t < templates.length && !usouH264; t++) {
+                if (disponiveis && disponiveis.length) {
+                    var existe = false, di;
+                    for (di = 0; di < disponiveis.length; di++) {
+                        if (disponiveis[di] === templates[t]) { existe = true; break; }
+                    }
+                    if (!existe) continue;
+                }
                 try { saida.applyTemplate(templates[t]); usouH264 = true; } catch (e) {}
+                // applyTemplate invalida a referencia, tenha dado certo ou nao.
+                try { saida = item.outputModule(1); } catch (eRele) {}
             }
-            saida.file = new File(pastaSaida.fsName + "/" + slug(comp.name) + (usouH264 ? ".mp4" : ".mov"));
+            if (!usouH264) semH264.push(comp.name);
+            var arquivoSaida = new File(pastaSaida.fsName + "/" + slug(comp.name) +
+                                        (usouH264 ? ".mp4" : ".mov"));
+            saida.file = arquivoSaida;
+            // Leitura de volta: o modulo relido tem de apontar pro arquivo.
+            var conferida = false;
+            try {
+                var relida = item.outputModule(1);
+                conferida = !!(relida.file && relida.file.fsName === arquivoSaida.fsName);
+            } catch (eConf) {}
+            if (!conferida) naoConferidas.push(comp.name);
             adicionadas++;
         }
-        return stringify({ ok: adicionadas > 0,
+        var avisosRender = [];
+        if (semH264.length) {
+            avisosRender.push("sem template H.264 nesta instalacao (PT/EN), " +
+                "entrou o padrao do After Effects (.mov) em: " + semH264.join(", ") +
+                " - confira o modulo de saida dessas na fila");
+        }
+        if (faltantes.length) {
+            avisosRender.push("comp(s) nao encontrada(s) no projeto, fora da fila: " +
+                              faltantes.join(", "));
+        }
+        if (naoConferidas.length) {
+            avisosRender.push("nao confirmei o arquivo de saida na fila em: " +
+                              naoConferidas.join(", ") + " - confira antes de renderizar");
+        }
+        var tudoOk = adicionadas > 0 && !naoConferidas.length;
+        return stringify({ ok: tudoOk,
+            code: tudoOk ? undefined :
+                  (adicionadas > 0 ? "RENDER_VERIFICACAO_FALHOU" : "SEM_COMP"),
+            adicionadas: adicionadas, semH264: semH264, faltantes: faltantes,
             message: adicionadas + " comp(s) na fila de render, saida em " + pastaSaida.fsName +
-                     ". Confira a fila (Ctrl+Alt+0) e clique em Renderizar." });
+                     ". Confira a fila (Ctrl+Alt+0) e clique em Renderizar." +
+                     (avisosRender.length ? " Avisos: " + avisosRender.join(" | ") + "." : "") });
     }
     // Preview animado REAL: renderiza N frames da comp em PNG (saveFrameToPng,
     // assincrono) numa pasta temporaria; o painel le os arquivos e anima.
@@ -1126,10 +1579,10 @@ var CARROSSEL = (function () {
         var dados = parse(json);
         var comp = acharItem(dados.comp);
         if (!comp || !(comp instanceof CompItem)) {
-            throw new Error("Crie o carrossel antes do preview.");
+            throw erro("SEM_COMP", "Crie o carrossel antes do preview.");
         }
         if (typeof comp.saveFrameToPng !== "function") {
-            throw new Error("Esta versao do After Effects nao tem saveFrameToPng (precisa AE 2022+ atualizado).");
+            throw erro("HOST_SEM_RECURSO", "Esta versao do After Effects nao tem saveFrameToPng (precisa AE 2022+ atualizado).");
         }
         var frames = Math.max(8, Math.min(48, dados.frames || 24));
         var pasta = new Folder(Folder.temp.fsName + "/carrossel-preview-" + new Date().getTime());
@@ -1148,50 +1601,221 @@ var CARROSSEL = (function () {
                            duracao: comp.duration, frames: frames,
                            message: "Renderizando " + frames + " frames do preview..." });
     }
+
+    // Exportar JSON sem truncar arquivo de ninguem: open("w") apaga o
+    // conteudo ANTES de a escrita poder falhar (sem a preferencia de
+    // script, apaga e o write lanca Permission denied). Ordem segura:
+    // 1) confere a permissao antes de qualquer open("w");
+    // 2) arquivo existente so substitui com confirmacao;
+    // 3) grava em temporario na mesma pasta, le de volta e confere;
+    // 4) troca com backup do original e rollback se a troca falhar.
+    function permissaoEscrita() {
+        try {
+            return app.preferences.getPrefAsLong(
+                "Main Pref Section", "Pref_SCRIPTING_FILE_NETWORK_SECURITY") === 1;
+        } catch (ePref) { return null; }
+    }
+    function lerArquivoTexto(arquivo) {
+        arquivo.encoding = "UTF-8";
+        if (!arquivo.open("r")) return null;
+        var conteudo = arquivo.read();
+        arquivo.close();
+        return conteudo;
+    }
+    function exportar3D() {
+        var comp = app.project.activeItem;
+        if (!comp || !(comp instanceof CompItem)) {
+            throw erro("SEM_COMP_ATIVA", "Abra a comp do carrossel.");
+        }
+        if (permissaoEscrita() === false) {
+            throw erro("SEM_PERMISSAO_ESCRITA",
+                "O After Effects esta sem permissao para script gravar arquivo. " +
+                "Ligue em Preferencias > Scripting e Expressoes > Permitir que " +
+                "scripts gravem arquivos e acessem a rede, e exporte de novo. " +
+                "Nada foi gravado nem apagado.");
+        }
+        var dados = { comp: comp.name, largura: comp.width, altura: comp.height,
+                      duracao: comp.duration, camadas: [] };
+        for (var i = 1; i <= comp.numLayers; i++) {
+            var l = comp.layer(i);
+            var item = { nome: l.name,
+                         tipo: (typeof CameraLayer !== "undefined" &&
+                                l instanceof CameraLayer) ? "camera" :
+                               (l.threeDLayer ? "3d" : "2d") };
+            try { item.posicao = l.transform.position.value; } catch (e) {}
+            try { item.rotacao = [l.transform.xRotation.value,
+                                  l.transform.yRotation.value,
+                                  l.transform.zRotation.value]; } catch (e2) {}
+            dados.camadas.push(item);
+        }
+        var conteudo = stringify(dados);
+        var f = File.saveDialog("Exportar ponte 3D (JSON)", "*.json");
+        if (!f) {
+            return stringify({ ok: false, cancelado: true, code: "CANCELADO",
+                               message: "Exportacao cancelada. Nada foi alterado." });
+        }
+        var existia = !!f.exists;
+        if (existia && f.readonly) {
+            throw erro("SEM_PERMISSAO_ESCRITA",
+                "O arquivo escolhido esta como somente leitura e nao pode ser " +
+                "substituido. Escolha outro nome ou tire o somente leitura. " +
+                "Nada foi alterado.");
+        }
+        if (existia && !confirm("O arquivo '" + f.name + "' ja existe. " +
+                                "Substituir pelo JSON exportado?")) {
+            return stringify({ ok: false, cancelado: true, code: "CANCELADO",
+                message: "Exportacao cancelada: o arquivo existente foi mantido." });
+        }
+        // rename() muda o nome do objeto File: guardar o nome original
+        // antes da troca, senao o temporario tenta virar o nome do backup.
+        var nomeOriginal = f.name;
+        var pasta = f.parent ? f.parent.fsName : "";
+        var carimbo = String(new Date().getTime());
+        var temporario = new File(pasta + "/" + f.name + ".orbe-tmp-" + carimbo);
+        var backup = new File(pasta + "/" + f.name + ".orbe-backup-" + carimbo);
+        try {
+            temporario.encoding = "UTF-8";
+            if (!temporario.open("w")) {
+                throw erro("EXPORTAR_SEM_PERMISSAO",
+                    "Nao consegui criar o arquivo temporario na pasta escolhida. " +
+                    "Confira se a pasta aceita gravacao. Nada foi alterado.");
+            }
+            var escreveu = temporario.write(conteudo);
+            var fechou = temporario.close();
+            if (!escreveu || !fechou) {
+                throw erro("EXPORTAR_FALHOU",
+                    "A gravacao do JSON nao confirmou. Nada foi alterado; " +
+                    "tente outra pasta.");
+            }
+            if (lerArquivoTexto(temporario) !== conteudo) {
+                throw erro("EXPORTAR_VERIFICACAO_FALHOU",
+                    "Gravei o temporario mas a leitura de volta nao conferiu. " +
+                    "O arquivo original foi mantido.");
+            }
+            if (existia) {
+                if (!f.rename(backup.name)) {
+                    throw erro("EXPORTAR_FALHOU",
+                        "Nao consegui guardar o arquivo atual antes de substituir. " +
+                        "Nada foi alterado.");
+                }
+                if (!temporario.rename(nomeOriginal)) {
+                    // Rollback: original volta pro lugar.
+                    try { backup.rename(nomeOriginal); } catch (eRb) {}
+                    throw erro("EXPORTAR_FALHOU",
+                        "Nao consegui concluir a substituicao; o arquivo " +
+                        "original foi restaurado.");
+                }
+                var arquivoFinal = new File(pasta + "/" + nomeOriginal);
+                if (lerArquivoTexto(arquivoFinal) !== conteudo) {
+                    try { arquivoFinal.remove(); } catch (eRm) {}
+                    try { backup.rename(nomeOriginal); } catch (eRb2) {}
+                    throw erro("EXPORTAR_VERIFICACAO_FALHOU",
+                        "A leitura de volta do arquivo final nao conferiu; " +
+                        "o original foi restaurado.");
+                }
+                try { backup.remove(); } catch (eLimpaBackup) {}
+            } else if (!temporario.rename(nomeOriginal)) {
+                throw erro("EXPORTAR_FALHOU",
+                    "Nao consegui mover o JSON para o nome escolhido. " +
+                    "Nada foi alterado.");
+            }
+        } catch (eExp) {
+            try { if (temporario.exists) temporario.remove(); } catch (eLimpaTmp) {}
+            if (eExp && eExp.code) throw eExp;
+            throw erro("EXPORTAR_FALHOU",
+                "Erro ao exportar: " + String(eExp && eExp.message || eExp) +
+                " O arquivo original nao foi truncado.");
+        }
+        return stringify({ ok: true, arquivo: f.fsName,
+                           camadas: dados.camadas.length, substituido: existia,
+                           message: "Ponte 3D exportada: " + dados.camadas.length +
+                                    " camadas em " + f.name + "." });
+    }
     return { criar: criar, atualizarMidias: atualizarMidias, render: render,
-             preview: preview, stringify: stringify };
+             exportar3D: exportar3D,
+             preview: preview, remover: remover, stringify: stringify,
+             erro: erro, dominio: ORBE_DOMAIN, setExpression: setExpression,
+             conferirExpressoes: conferirExpressoes,
+             reiniciarExpressoes: reiniciarExpressoes };
 })();
 
 function CARROSSEL_ping() {
-    return CARROSSEL.stringify({ ok: true, versaoAE: app.version });
+    // Capability probing: painel decide o que mostrar/desligar sem quebrar.
+    try {
+        var idioma = "", recursos = {};
+        try { idioma = app.isoLanguage || ""; } catch (e) {}
+        try { recursos.projetoAberto = !!app.project; } catch (e2) { recursos.projetoAberto = false; }
+        try { recursos.compAtiva = !!(app.project && app.project.activeItem &&
+              app.project.activeItem instanceof CompItem); } catch (e3) { recursos.compAtiva = false; }
+        try { recursos.filaRender = !!app.project.renderQueue; } catch (e4) { recursos.filaRender = false; }
+        try {
+            var ativa = app.project && app.project.activeItem;
+            recursos.saveFrameToPng = (ativa && ativa instanceof CompItem)
+                ? typeof ativa.saveFrameToPng === "function" : null;
+        } catch (e5) { recursos.saveFrameToPng = null; }
+        try { recursos.undoGroup = typeof app.beginUndoGroup === "function"; } catch (e6) {}
+        try { recursos.motorExpressoes = String(app.project.expressionEngine || ""); }
+        catch (e7) { recursos.motorExpressoes = ""; }
+        var sistema = "";
+        try { sistema = String($.os || ""); } catch (e8) {}
+        var maior = parseInt(String(app.version || "0").split(".")[0], 10);
+        return CARROSSEL.stringify({ ok: true, versaoAE: app.version,
+            versaoMaior: maior, idioma: idioma, sistema: sistema,
+            recursos: recursos });
+    } catch (ePing) {
+        return CARROSSEL.stringify({ ok: false, code: "HOST_INDISPONIVEL",
+            message: "Nao consegui falar com o After Effects." });
+    }
 }
-function CARROSSEL_escolherMidia() {
-    var arquivo = File.openDialog("Escolha uma imagem ou video para o card",
-        "Midia:*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.gif", false);
-    if (!arquivo) return CARROSSEL.stringify({ ok: false, cancelado: true, message: "Cancelado." });
-    return CARROSSEL.stringify({ ok: true, caminho: arquivo.fsName });
+function carrosselErro(e, codePadrao, prefixo) {
+    return CARROSSEL.stringify({ ok: false,
+        code: (e && e.code) || codePadrao,
+        message: prefixo + String(e && e.message || e) });
 }
+var CARROSSEL_FILTRO_MIDIA =
+    "Fotos e videos:*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.tif;*.tiff;*.mp4;*.mov;*.m4v;*.avi;*.mpg;*.mpeg;*.wmv";
+function CARROSSEL_escolherMidias() {
+  try {
+    // Selecao multipla: a quantidade escolhida define a quantidade de cards.
+    var arquivos = File.openDialog("Escolha as fotos e videos do carrossel (pode selecionar varios)",
+        CARROSSEL_FILTRO_MIDIA, true);
+    if (!arquivos || !arquivos.length) {
+        return CARROSSEL.stringify({ ok: false, cancelado: true, code: "CANCELADO", message: "Cancelado." });
+    }
+    var caminhos = [];
+    for (var i = 0; i < arquivos.length; i++) caminhos.push(arquivos[i].fsName);
+    return CARROSSEL.stringify({ ok: true, caminhos: caminhos, caminho: caminhos[0] });
+  } catch (eEscolha) {
+    return carrosselErro(eEscolha, "HOST_ERRO", "Erro ao escolher midias: ");
+  }
+}
+function CARROSSEL_remover(json) {
+    try { return CARROSSEL.remover(json); }
+    catch (e) { return carrosselErro(e, "REMOVER_FALHOU", "Erro ao remover: "); }
+}
+function CARROSSEL_escolherMidia() { return CARROSSEL_escolherMidias(); }
 function CARROSSEL_criar(json) {
     try { return CARROSSEL.criar(json); }
-    catch (e) { return CARROSSEL.stringify({ ok: false, message: "Erro ao criar: " + e.toString() }); }
+    catch (e) { return carrosselErro(e, "CRIAR_FALHOU", "Erro ao criar: "); }
 }
 function CARROSSEL_atualizarMidias(json) {
     try { return CARROSSEL.atualizarMidias(json); }
-    catch (e) { return CARROSSEL.stringify({ ok: false, message: "Erro ao atualizar: " + e.toString() }); }
+    catch (e) { return carrosselErro(e, "ATUALIZAR_FALHOU", "Erro ao atualizar: "); }
 }
 function CARROSSEL_render(json) {
     try { return CARROSSEL.render(json); }
-    catch (e) { return CARROSSEL.stringify({ ok: false, message: "Erro no render: " + e.toString() }); }
+    catch (e) { return carrosselErro(e, "RENDER_FALHOU", "Erro no render: "); }
 }
 
 function CARROSSEL_exportar3D(json) {
-    var comp = app.project.activeItem;
-    if (!comp || !(comp instanceof CompItem)) return JSON.stringify({ ok: false, message: "Abra a comp do carrossel." });
-    var dados = { comp: comp.name, largura: comp.width, altura: comp.height, duracao: comp.duration, camadas: [] };
-    for (var i = 1; i <= comp.numLayers; i++) {
-        var l = comp.layer(i), item = { nome: l.name, tipo: l instanceof CameraLayer ? "camera" : (l.threeDLayer ? "3d" : "2d") };
-        try { item.posicao = l.transform.position.value; } catch (e) {}
-        try { item.rotacao = [l.transform.xRotation.value, l.transform.yRotation.value, l.transform.zRotation.value]; } catch (e2) {}
-        dados.camadas.push(item);
+    try { return CARROSSEL.exportar3D(); }
+    catch (eExp) {
+        return carrosselErro(eExp, "EXPORTAR_FALHOU", "Erro ao exportar: ");
     }
-    var f = File.saveDialog("Exportar ponte 3D (JSON)", "*.json");
-    if (!f) return JSON.stringify({ ok: false, cancelado: true });
-    f.encoding = "UTF-8"; f.open("w"); f.write(JSON.stringify(dados, null, 2)); f.close();
-    return JSON.stringify({ ok: true, arquivo: f.fsName, camadas: dados.camadas.length });
 }
 function CARROSSEL_preview(json) {
     try { return CARROSSEL.preview(json); }
-    catch (e) { return CARROSSEL.stringify({ ok: false, message: "Erro no preview: " + e.toString() }); }
+    catch (e) { return carrosselErro(e, "PREVIEW_FALHOU", "Erro no preview: "); }
 }
 
 function CARROSSEL_selecao() {
@@ -1201,21 +1825,21 @@ function CARROSSEL_selecao() {
         var sel = comp.selectedLayers || [], nomes = [];
         for (var i = 0; i < sel.length; i++) nomes.push(sel[i].name);
         return CARROSSEL.stringify({ ok: true, total: sel.length, nomes: nomes, comp: comp.name });
-    } catch (e) { return CARROSSEL.stringify({ ok: false, total: 0, nomes: [] }); }
+    } catch (e) { return CARROSSEL.stringify({ ok: false, code: "SELECAO_FALHOU", total: 0, nomes: [] }); }
 }
 function CARROSSEL_importarCompAE(caminhoAep, nomeComp) {
     try {
-        if (!app.project) throw new Error("Abra um projeto no Premiere primeiro.");
+        if (!app.project) throw CARROSSEL.erro("SEM_PROJETO", "Abra um projeto no Premiere primeiro.");
         var ok = false;
         try { ok = app.project.importAEComps(caminhoAep, [nomeComp]); } catch (e1) {}
         if (!ok) {
             try { ok = app.project.importFiles([caminhoAep], true, app.project.rootItem, false); }
             catch (e2) {}
         }
-        if (!ok) throw new Error("Premiere nao importou a comp do After Effects.");
+        if (!ok) throw CARROSSEL.erro("DYNAMIC_LINK_FALHOU", "Premiere nao importou a comp do After Effects.");
         return CARROSSEL.stringify({ ok: true, message: "Sequencia exclusiva '" + nomeComp +
             "' importada via Dynamic Link. Arraste p/ timeline; clique duplo abre no After Effects p/ editar." });
     } catch (e) {
-        return CARROSSEL.stringify({ ok: false, message: "Erro no Dynamic Link: " + e.toString() });
+        return carrosselErro(e, "DYNAMIC_LINK_FALHOU", "Erro no Dynamic Link: ");
     }
 }

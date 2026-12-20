@@ -1,0 +1,329 @@
+// ORBE — camada de dominio (pura, sem DOM, sem host, sem rede).
+// Preparacao UXP: as regras abaixo nao conhecem CEP/After Effects e podem
+// ser reaproveitadas num painel UXP. A camada de host (main.js no painel,
+// hostscript.jsx no ExtendScript) so traduz entrada/saida.
+// Testavel fora do host: tests/test-domain.js carrega este arquivo no Node.
+(function (global) {
+  "use strict";
+
+  var MAX_CARDS = 12;
+  var EXT_FOTO = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"];
+  var EXT_VIDEO = ["mp4", "mov", "m4v", "avi", "mpg", "mpeg", "wmv"];
+  var TAMANHO_MAX_MIDIA = 2 * 1024 * 1024 * 1024; // 2 GB por arquivo
+
+  // Contrato de erro do pack: todo erro tem codigo estavel + mensagem pt-BR
+  // dizendo o que aconteceu e o que fazer. Resposta crua nunca chega aqui.
+  var ERROS = {
+    HOST_SEM_RESPOSTA: "O programa não respondeu. Confira se ele está aberto e tente de novo.",
+    HOST_RESPOSTA_INVALIDA: "O programa devolveu uma resposta inesperada. Feche e abra o painel e tente de novo.",
+    HOST_INDISPONIVEL: "Não consegui falar com o programa. Feche e abra o painel dentro do After Effects.",
+    HOST_TIMEOUT: "O programa demorou demais para responder. Confira o projeto antes de repetir: a operação pode ter terminado.",
+    HOST_ERRO: "Algo falhou no programa. Copie o diagnóstico na aba Atualizações e tente de novo.",
+    SEM_CARDS: "Preencha pelo menos 2 cards.",
+    SEM_COMP_ATIVA: "Abra uma composição e selecione as camadas do carrossel.",
+    SEM_SELECAO: "Selecione pelo menos 2 camadas na comp ativa (Ctrl+clique).",
+    SEM_COMP: "Crie o carrossel antes de continuar.",
+    SEM_PROJETO: "Abra um projeto antes de continuar.",
+    VERIFICACAO_FALHOU: "Não confirmei o resultado no projeto. Nada foi mantido; tente de novo.",
+    CRIAR_FALHOU: "Falhou ao criar o carrossel. O que tinha sido criado foi removido.",
+    ATUALIZAR_FALHOU: "Falhou ao atualizar as mídias dos cards.",
+    NENHUMA_MIDIA_TROCADA: "Nenhuma mídia foi trocada. Confira os caminhos dos arquivos.",
+    RENDER_FALHOU: "Falhou ao adicionar à fila de render.",
+    PREVIEW_FALHOU: "Falhou ao gerar o preview animado.",
+    EXPORTAR_FALHOU: "Falhou ao exportar a ponte 3D.",
+    SELECAO_FALHOU: "Não consegui ler a seleção da comp ativa.",
+    DYNAMIC_LINK_FALHOU: "O Premiere não importou a comp do After Effects.",
+    HOST_SEM_RECURSO: "Esta versão do programa não tem o recurso necessário. Atualize o programa e tente de novo.",
+    HOST_VERSAO_ANTIGA: "O ORBE precisa do After Effects 2022 ou mais novo. Atualize o programa para criar carrosséis.",
+    DADOS_INVALIDOS: "Dados inválidos vindos do painel. Feche e abra o painel.",
+    CANCELADO: "Cancelado.",
+    NAO_ENCONTRADO: "Não encontrei o carrossel criado neste projeto. Ele pode já ter sido removido.",
+    REMOVER_FALHOU: "Falhou ao remover o carrossel. Confira o projeto e tente de novo.",
+    PRESET_INVALIDO: "Este preset não é válido. Confira o arquivo/texto importado e tente de novo.",
+    TRIAL_EXPIRADO: "Período de teste encerrado."
+  };
+  function mensagemErro(codigo) {
+    return ERROS[codigo] || ERROS.HOST_ERRO;
+  }
+  // Normaliza qualquer resposta do host para o contrato {ok, code, message}.
+  function normalizarResposta(out) {
+    if (!out || typeof out !== "object") {
+      return { ok: false, code: "HOST_SEM_RESPOSTA", message: ERROS.HOST_SEM_RESPOSTA };
+    }
+    if (!out.ok) {
+      if (!out.code) out.code = "HOST_ERRO";
+      if (!out.message) out.message = mensagemErro(out.code);
+    }
+    return out;
+  }
+
+  function extensaoMidia(caminho) {
+    var m = String(caminho || "").toLowerCase().match(/\.([a-z0-9]+)(?:\?.*)?$/);
+    return m ? m[1] : "";
+  }
+  function classificarMidia(caminho) {
+    var ext = extensaoMidia(caminho);
+    if (EXT_FOTO.indexOf(ext) >= 0) return "foto";
+    if (EXT_VIDEO.indexOf(ext) >= 0) return "video";
+    return "";
+  }
+  function nomeArquivo(caminho) {
+    return String(caminho || "").replace(/\\/g, "/").split("/").pop() || "";
+  }
+  function validarMidias(arquivos) {
+    var validas = [], invalidas = [];
+    (arquivos || []).forEach(function (a) {
+      var caminho = typeof a === "string" ? a : (a && (a.path || a.caminho || ""));
+      var nome = (a && a.name) || nomeArquivo(caminho) || "arquivo";
+      var tamanho = a && typeof a.size === "number" ? a.size : null;
+      if (!caminho) { invalidas.push(nome + " (sem caminho; use o botão Buscar)"); return; }
+      if (!classificarMidia(caminho)) {
+        invalidas.push(nome + " (formato não aceito; use foto " + EXT_FOTO.join("/") +
+                       " ou vídeo " + EXT_VIDEO.join("/") + ")");
+        return;
+      }
+      if (tamanho !== null && tamanho <= 0) { invalidas.push(nome + " (arquivo vazio)"); return; }
+      if (tamanho !== null && tamanho > TAMANHO_MAX_MIDIA) {
+        invalidas.push(nome + " (maior que 2 GB)"); return;
+      }
+      validas.push(caminho);
+    });
+    return { validas: validas, invalidas: invalidas };
+  }
+  function novoSlide(d) {
+    d = d || {};
+    var imagem = d.imagem || "";
+    return { kicker: d.kicker || "", headline: d.headline || "", sub: d.sub || "",
+             tag: d.tag || "", imagem: imagem,
+             tipoMidia: imagem ? classificarMidia(imagem) : "" };
+  }
+  // Quantidade automatica: a quantidade de arquivos define a de cards.
+  // Puro: recebe os slides atuais e devolve {slides, resultado} sem mutar
+  // a lista de entrada (o painel troca o estado pelo retorno).
+  function aplicarMidias(slidesAtuais, arquivos, indiceAlvo, modoConjunto) {
+    var slides = (slidesAtuais || []).map(novoSlide);
+    function qtd() {
+      return slides.filter(function (s) { return s.imagem && s.imagem.trim(); }).length;
+    }
+    var v = validarMidias(arquivos);
+    var resultado = { aplicadas: 0, invalidas: v.invalidas, removidos: 0,
+                      excedentes: 0, totalCards: slides.length, qtdMidias: qtd() };
+    if (!v.validas.length) return { slides: slides, resultado: resultado };
+    var lista = v.validas;
+    if (lista.length > MAX_CARDS) {
+      resultado.excedentes = lista.length - MAX_CARDS;
+      lista = lista.slice(0, MAX_CARDS);
+    }
+    function porMidia(slide, caminho) {
+      slide.imagem = caminho;
+      slide.tipoMidia = classificarMidia(caminho);
+      if (/^Foto \d+$/.test(slide.headline || "")) slide.headline = "";
+    }
+    if (modoConjunto) {
+      var antigos = slides;
+      slides = lista.map(function (caminho, i) {
+        var s = novoSlide(antigos[i] || {});
+        porMidia(s, caminho);
+        return s;
+      });
+      if (slides.length < 2) slides.push(novoSlide());
+      resultado.removidos = Math.max(0, antigos.length - lista.length);
+      resultado.aplicadas = lista.length;
+    } else {
+      var inicio = Math.max(0, Math.min(indiceAlvo || 0, slides.length));
+      lista.forEach(function (caminho, k) {
+        var pos = inicio + k;
+        if (pos >= MAX_CARDS) { resultado.excedentes++; return; }
+        if (pos >= slides.length) slides.push(novoSlide());
+        porMidia(slides[pos], caminho);
+        resultado.aplicadas++;
+      });
+    }
+    resultado.totalCards = slides.length;
+    resultado.qtdMidias = qtd();
+    return { slides: slides, resultado: resultado };
+  }
+  function reordenar(slidesAtuais, de, para) {
+    var slides = (slidesAtuais || []).map(novoSlide);
+    if (de === para || de < 0 || para < 0 || de >= slides.length || para >= slides.length) {
+      return { slides: slides, moveu: false };
+    }
+    var item = slides.splice(de, 1)[0];
+    slides.splice(para, 0, item);
+    return { slides: slides, moveu: true };
+  }
+
+  // Identidade da operacao (idempotencia): mesmo conteudo = mesmo id.
+  // FNV-1a 32 bits sobre JSON canonico (chaves ordenadas). O host
+  // ExtendScript tem a mesma funcao (ORBE_DOMAIN no hostscript.jsx);
+  // tests/test-domain.js confere a paridade painel x host.
+  function canonico(v) {
+    if (v === null || v === undefined) return "null";
+    if (typeof v === "number" || typeof v === "boolean") return String(v);
+    if (typeof v === "string") return JSON.stringify(v);
+    if (Array.isArray(v)) return "[" + v.map(canonico).join(",") + "]";
+    var chaves = Object.keys(v).filter(function (k) {
+      return k !== "operacaoId" && k.charAt(0) !== "_" && v[k] !== undefined;
+    }).sort();
+    return "{" + chaves.map(function (k) {
+      return JSON.stringify(k) + ":" + canonico(v[k]);
+    }).join(",") + "}";
+  }
+  function operacaoId(cfg) {
+    var s = canonico(cfg || {});
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i) & 0xff;
+      h = (h * 0x01000193) >>> 0;
+      var alto = (s.charCodeAt(i) >> 8) & 0xff;
+      if (alto) { h ^= alto; h = (h * 0x01000193) >>> 0; }
+    }
+    return "orbe-" + ("0000000" + h.toString(16)).slice(-8);
+  }
+
+  function versaoMaior(a, b) {
+    var pa = String(a || "0").split("."), pb = String(b || "0").split("."), i;
+    for (i = 0; i < 3; i++) {
+      var na = parseInt(pa[i] || "0", 10), nb = parseInt(pb[i] || "0", 10);
+      if (na > nb) return true;
+      if (na < nb) return false;
+    }
+    return false;
+  }
+
+  // Canais de atualizacao: beta so entra com opt-in explicito do usuario.
+  var CANAIS = {
+    estavel: { arquivo: "version.json", rotulo: "Estável" },
+    beta: { arquivo: "version-beta.json", rotulo: "Beta (teste)" }
+  };
+  function canalAtual(optInBeta) { return optInBeta ? "beta" : "estavel"; }
+
+  // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
+  // info.changelog (lista de textos); aqui fica o da versao instalada.
+  var CHANGELOG = [
+    { versao: "Alpha 0.51", notas: [
+      "Redesign visual completo: painel minimalista, prévia do carrossel como peça central.",
+      "Zona de arrastar fotos/vídeos mais clara, miniaturas maiores e barra de criar limpa.",
+      "Contraste, foco de teclado e painel estreito conferidos; nenhuma função mudou."
+    ] },
+    { versao: "Alpha 0.50", notas: [
+      "Botão de contato/chave abre o link de verdade; sem link, avisa claro.",
+      "Exportar JSON não apaga arquivo existente: permissão, confirmação e troca conferida.",
+      "Carrossel entra na sua comp no tempo zero, não na agulha.",
+      "Expressão quebrada barra o Pronto com código e rollback.",
+      "Render confere o módulo de saída por comp; camada sem foto/vídeo é recusada antes."
+    ] },
+    { versao: "Alpha 0.49", notas: [
+      "Presets do usuário com importar/exportar.",
+      "Tour de primeiro uso (pulável) e modo leve.",
+      "Cache de prévia, changelog e canal beta opcional.",
+      "Remover carrossel criado e reaplicar sem duplicar.",
+      "Diagnóstico completo em 1 clique, sem dado pessoal e sem envio automático."
+    ] },
+    { versao: "Alpha 0.48", notas: [
+      "Arrastar fotos/vídeos, botão Buscar múltiplo e quantidade automática de cards (máx. 12)."
+    ] },
+    { versao: "Alpha 0.47", notas: [
+      "Correções da auditoria: painel abre, erros com código, leitura de volta e rollback."
+    ] }
+  ];
+
+  // Presets do usuario: estilo/modo/textos. Caminhos de midia NAO entram no
+  // preset exportado (dado pessoal do PC); ao aplicar, as midias atuais sao
+  // preservadas por posicao.
+  var MODOS = ["coverflow", "curvedwall", "orbit", "stack", "esfera",
+    "cccylinder", "cilindro", "hexagono", "linear", "texto3d",
+    "circular2d", "exponencial", "caminho", "grade", "slides",
+    "graderadial", "grademorph", "gradeesfera", "screenwall",
+    "sequenciador", "textcarousel"];
+  function textoLimpo(v, max) {
+    return String(v == null ? "" : v).slice(0, max || 300);
+  }
+  function montarPreset(nome, cfg) {
+    cfg = cfg || {};
+    return {
+      tipo: "orbe-preset", versaoPreset: 1,
+      nome: textoLimpo(nome || "Meu preset", 60),
+      config: {
+        titulo: textoLimpo(cfg.titulo, 120), modo: cfg.modo || "cilindro",
+        orientacao: cfg.orientacao || "horizontal",
+        fonteItens: "painel", caminhoForma: cfg.caminhoForma || "s",
+        pausa: cfg.pausa, espacamento: cfg.espacamento,
+        largura: cfg.largura, altura: cfg.altura, duracao: cfg.duracao,
+        animacao: cfg.animacao, giro: cfg.giro, cardAspecto: cfg.cardAspecto,
+        estilo: cfg.estilo, cores: cfg.cores || {},
+        handle: textoLimpo(cfg.handle, 60), fonte: cfg.fonte,
+        opcoes: cfg.opcoes || {}, premium: cfg.premium || {},
+        avancado: cfg.avancado || {}, midiaOpcoes: cfg.midiaOpcoes || {},
+        slides: (cfg.slides || []).slice(0, MAX_CARDS).map(function (s) {
+          return { kicker: textoLimpo(s.kicker, 80),
+                   headline: textoLimpo(s.headline, 200),
+                   sub: textoLimpo(s.sub, 300), tag: textoLimpo(s.tag, 60),
+                   imagem: "" };
+        })
+      }
+    };
+  }
+  function validarPreset(obj) {
+    if (!obj || typeof obj !== "object" || obj.tipo !== "orbe-preset" ||
+        !obj.config || typeof obj.config !== "object") {
+      return { ok: false, code: "PRESET_INVALIDO", message: ERROS.PRESET_INVALIDO };
+    }
+    var cfg = obj.config;
+    if (MODOS.indexOf(cfg.modo) < 0) {
+      return { ok: false, code: "PRESET_INVALIDO",
+               message: "Preset com modo desconhecido (" + textoLimpo(cfg.modo, 40) + ")." };
+    }
+    // Re-monta para limpar campos estranhos e limitar tamanhos.
+    var limpo = montarPreset(obj.nome, cfg);
+    if (limpo.config.slides.length < 2) {
+      return { ok: false, code: "PRESET_INVALIDO",
+               message: "Preset precisa de pelo menos 2 cards de texto." };
+    }
+    return { ok: true, preset: limpo };
+  }
+
+  // Diagnostico sem dado pessoal: tira caminhos de arquivo e nomes entre
+  // aspas (comp/clipe/camada) de qualquer texto que va para o relatorio.
+  function sanitizarDiagnostico(texto) {
+    return String(texto == null ? "" : texto)
+      .replace(/[A-Za-z]:\\[^\s"']+/g, "[caminho]")
+      .replace(/\/(?:Users|home|Volumes|tmp|var)\/[^\s"']+/g, "[caminho]")
+      .replace(/'[^']{2,80}'/g, "'[nome]'")
+      .replace(/"[^"]{2,80}"/g, '"[nome]"')
+      .slice(0, 4000);
+  }
+
+  // Cache LRU simples p/ previa (imagens do Stage / frames do preview).
+  function criarCache(maxItens) {
+    var mapa = {}, ordem = [];
+    return {
+      get: function (chave) {
+        if (!(chave in mapa)) return undefined;
+        ordem = ordem.filter(function (c) { return c !== chave; });
+        ordem.push(chave);
+        return mapa[chave];
+      },
+      set: function (chave, valor) {
+        if (chave in mapa) ordem = ordem.filter(function (c) { return c !== chave; });
+        mapa[chave] = valor; ordem.push(chave);
+        while (ordem.length > (maxItens || 12)) delete mapa[ordem.shift()];
+      },
+      limpar: function () { mapa = {}; ordem = []; },
+      tamanho: function () { return ordem.length; }
+    };
+  }
+
+  global.ORBE_DOMAIN = {
+    MAX_CARDS: MAX_CARDS, EXT_FOTO: EXT_FOTO, EXT_VIDEO: EXT_VIDEO,
+    TAMANHO_MAX_MIDIA: TAMANHO_MAX_MIDIA, ERROS: ERROS,
+    mensagemErro: mensagemErro, normalizarResposta: normalizarResposta,
+    extensaoMidia: extensaoMidia, classificarMidia: classificarMidia,
+    nomeArquivo: nomeArquivo, validarMidias: validarMidias,
+    novoSlide: novoSlide, aplicarMidias: aplicarMidias, reordenar: reordenar,
+    canonico: canonico, operacaoId: operacaoId, versaoMaior: versaoMaior,
+    CANAIS: CANAIS, canalAtual: canalAtual, CHANGELOG: CHANGELOG,
+    MODOS: MODOS, montarPreset: montarPreset, validarPreset: validarPreset,
+    sanitizarDiagnostico: sanitizarDiagnostico, criarCache: criarCache
+  };
+})(typeof window !== "undefined" ? window : this);

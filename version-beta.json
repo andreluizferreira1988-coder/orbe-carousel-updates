@@ -1,0 +1,15 @@
+{
+  "name": "Alpha 0.51",
+  "version": "0.51.0",
+  "notes": "ORBE Alpha 0.51: redesign moderno minimalista, previa do carrossel como heroi, barra Criar limpa, contraste AA. Headline opcional.",
+  "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
+  "sha256": {
+    "CSXS/manifest.xml": "225626d9a106b1569a38354f35e63bbde67c55091bd7ba3c07845d4b2d20cb94",
+    "client/index.html": "99c3b23d04a77fa6f806860dd8e6c3ea83a1c51b86178cf85a05ec9963b1a447",
+    "client/CSInterface.js": "5654cb2f001cefc1191fb7fe4e9765737be0a8b85a0f5ef8e43018a0e296df14",
+    "client/domain.js": "336d77f636ea37f38c542cbacf7b2791f6d91860d28420475fbe475f3b63d2d3",
+    "client/main.js": "c2824f8cfc5eab3e89f5bf457d8c1f9fba55c5f99ec27d2252b793a49703ce62",
+    "client/style.css": "7a5085c7975f3aa121d74902dc65a44e79b62bc4d490c6976cfb248d42d4594e",
+    "host/hostscript.jsx": "dede90938310e325903bf94648a86497c7f21ed35cebf6e0f7afac8e407bfc2f"
+  }
+}

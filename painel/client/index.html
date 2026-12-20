@@ -8,21 +8,26 @@
 <body>
 <header>
   <div class="logo" aria-hidden="true"><span></span><span></span><span></span></div>
-  <div>
+  <div class="header-text">
     <h1>ORBE <span>Carousel Studio</span></h1>
-    <p>After Effects · Alpha 0.46 · nome provisório</p>
+    <p>After Effects · Alpha 0.51 · nome provisório</p>
   </div>
-  <span id="hostStatus" class="pill">…</span>
-<span class="pill ok">AE + Premiere</span></header>
+  <div class="header-pills">
+    <span id="hostStatus" class="pill">…</span>
+    <span class="pill ok">AE + Premiere</span>
+  </div>
+</header>
 
 
 
 
-<nav id="abas" aria-label="Etapas">
-  <button type="button" data-aba="criar" class="ativa"><span>🎠</span>Carrossel</button>
-  <button type="button" data-aba="texto"><span>🔤</span>Texto 3D</button>
-  <button type="button" data-aba="atualizacoes"><span>🔄</span>Atualizações</button>
-  <button type="button" data-aba="correcoes"><span>🛠️</span>Correções</button>
+<nav id="abas" aria-label="Etapas" role="tablist">
+  <button type="button" data-aba="criar" role="tab" aria-selected="true" class="ativa"><span aria-hidden="true">○</span>Carrossel</button>
+  <button type="button" data-aba="cards" role="tab" aria-selected="false"><span aria-hidden="true">□</span>Cards</button>
+  <button type="button" data-aba="texto" role="tab" aria-selected="false"><span aria-hidden="true">T</span>Texto 3D</button>
+  <button type="button" data-aba="finalizar" role="tab" aria-selected="false"><span aria-hidden="true">▶</span>Finalizar</button>
+  <button type="button" data-aba="atualizacoes" role="tab" aria-selected="false"><span aria-hidden="true">↻</span>Atualizações</button>
+  <button type="button" data-aba="correcoes" role="tab" aria-selected="false"><span aria-hidden="true">✓</span>Correções</button>
 </nav>
 <div id="updateTop" class="update-top" style="display:none">
   <b id="updateTopTitle"></b>
@@ -33,17 +38,36 @@
   </div>
   <p id="updateTopStatus" class="hint"></p>
 </div>
+<div id="trialBox" class="update-top" style="display:none">
+  <b>Período de teste encerrado</b>
+  <p>Seu período de teste do ORBE terminou. Fale com a gente para continuar usando.</p>
+  <div class="row"><button id="btnContato" class="primary small" type="button">Falar com a gente</button></div>
+  <p class="hint" id="trialInfo"></p>
+</div>
+<div id="onboarding" class="update-top onboarding" role="dialog" aria-modal="false" aria-labelledby="onbTitulo" style="display:none">
+  <b id="onbTitulo">Bem-vindo ao ORBE</b>
+  <ol>
+    <li>Arraste fotos/vídeos na aba <b>Cards</b> (ou use Buscar): a quantidade de arquivos vira a quantidade de cards.</li>
+    <li>Escolha o modo no Stage — a prévia anima aqui, nada muda no After Effects até você criar. Headline é opcional.</li>
+    <li>Clique em <b>Criar carrossel</b>: nasce uma comp exclusiva no seu projeto, editável na camada CONTROLE.</li>
+  </ol>
+  <div class="row">
+    <button id="btnOnbOk" class="primary small" type="button">Entendi, vamos lá</button>
+    <button id="btnOnbPular" class="ghost" type="button">Pular tour</button>
+  </div>
+</div>
 <section class="card stage-card" data-aba="criar">
   <div class="row between">
-    <h2>Stage <span class="muted">prévia animada ao vivo</span></h2>
-    <button id="btnStagePlay" class="ghost" type="button">⏸ Pausar</button>
+    <h2>Prévia <span class="muted">ao vivo, antes de criar</span></h2>
+    <span class="row"><span class="checks"><label><input id="optModoLeve" type="checkbox"> Modo leve</label></span><button id="btnStagePlay" class="ghost" type="button" aria-label="Pausar ou tocar a prévia animada">Pausar</button></span>
   </div>
-  <canvas id="stage" width="640" height="520" aria-label="Prévia animada do carrossel"></canvas>
-  <p class="hint" id="stageHint">Animando com seus textos, cores e material — nada muda no AE até você clicar em criar.</p>
+  <canvas id="stage" width="640" height="520" role="img" aria-label="Prévia animada do carrossel"></canvas>
+  <p class="hint" id="stageHint">Seus textos, cores e material animando aqui — nada muda no After Effects até você clicar em criar.</p>
   <div id="galeriaModos" class="galeria" aria-label="Modos do carrossel com prévia animada"></div>
 </section>
 
 <section class="card" data-aba="criar">
+  <div class="between row"><h2>Ajustes <span class="muted">modo, formato e estilo</span></h2></div>
   <label class="fld"><span>Título do carrossel</span>
     <input id="titulo" type="text" placeholder="Ex.: 5 erros que travam seu alcance">
   </label>
@@ -150,7 +174,7 @@
       </select>
     </label>
     <label class="fld"><span>Espaçamento <output id="espOut">0%</output></span>
-      <input id="espacamento" type="range" min="-40" max="120" step="5" value="0" style="width:100%">
+      <input id="espacamento" type="range" min="-40" max="120" step="5" value="0">
     </label>
   </div>
   <div class="grid2">
@@ -163,11 +187,11 @@
       </select>
     </label>
     <label class="fld"><span>Pausa em cada card <output id="pausaOut">55%</output></span>
-      <input id="pausa" type="range" min="0" max="85" step="5" value="55" style="width:100%">
+      <input id="pausa" type="range" min="0" max="85" step="5" value="55">
     </label>
   </div>
   <details>
-    <summary style="cursor:pointer;color:var(--mut);margin-bottom:10px">Controles avançados (viram sliders no CONTROLE)</summary>
+    <summary>Controles avançados (viram sliders no CONTROLE)</summary>
     <div class="grid3">
       <label class="fld"><span>Escala global %</span><input id="escalaGlobal" type="number" value="100" min="10" max="300"></label>
       <label class="fld"><span>Escala do fundo %</span><input id="escalaFundo" type="number" value="90" min="10" max="150"></label>
@@ -178,14 +202,14 @@
       <label class="fld"><span>Circular 2D início %</span><input id="inicioPct" type="number" value="0" min="0" max="100"></label>
       <label class="fld"><span>Circular 2D fim %</span><input id="fimPct" type="number" value="100" min="0" max="100"></label>
     </div>
-    <div class="checks" style="margin-bottom:10px">
+    <div class="checks">
       <label><input id="optNulls" type="checkbox"> Rig em nulls (item livre p/ animar entrada/saída)</label>
       <label><input id="optAlinhar" type="checkbox" checked> Circular 2D: alinhar ao centro</label>
     </div>
   </details>
 
   <details open>
-    <summary style="cursor:pointer;color:var(--mut);margin-bottom:10px">Visual premium (Alpha 0.46)</summary>
+    <summary>Visual premium</summary>
     <div class="grid2">
       <label class="fld"><span>Material dos cards</span>
         <select id="material">
@@ -202,9 +226,9 @@
       </label>
     </div>
     <label class="fld"><span>Curvatura do card <output id="curvOut">0%</output></span>
-      <input id="curvatura" type="range" min="0" max="100" step="5" value="0" style="width:100%">
+      <input id="curvatura" type="range" min="0" max="100" step="5" value="0">
     </label>
-    <div class="checks" style="margin-bottom:10px">
+    <div class="checks">
       <label><input id="optPremium" type="checkbox" checked> Visual premium ligado</label>
       <label><input id="optSombra" type="checkbox" checked> Sombra suave</label>
       <label><input id="optReflexo" type="checkbox" checked> Chão reflexivo</label>
@@ -226,17 +250,56 @@
   </div>
 </section>
 
+<section class="card" data-aba="criar" aria-labelledby="presetsTitulo">
+  <h2 id="presetsTitulo">Meus presets</h2>
+  <p class="hint">Guarde estilo, modo e textos para reaplicar depois. Exportar não leva caminhos das suas mídias; ao aplicar, as mídias atuais ficam.</p>
+  <div class="grid2">
+    <label class="fld"><span>Preset salvo</span><select id="presetLista"></select></label>
+    <label class="fld"><span>Nome do preset</span><input id="presetNome" type="text" placeholder="Ex.: Lançamento roxo"></label>
+  </div>
+  <div class="row preset-acoes">
+    <button id="btnPresetSalvar" class="ghost" type="button">Salvar preset</button>
+    <button id="btnPresetAplicar" class="ghost" type="button">Aplicar</button>
+    <button id="btnPresetExcluir" class="ghost" type="button">Excluir</button>
+    <button id="btnPresetExportar" class="ghost" type="button">Exportar</button>
+    <button id="btnPresetImportar" class="ghost" type="button">Importar</button>
+  </div>
+  <label class="fld"><span>Preset exportado / cole aqui para importar</span>
+    <textarea id="presetTexto" rows="3" placeholder="O JSON do preset aparece aqui ao exportar; cole um JSON e clique em Importar."></textarea>
+  </label>
+  <p class="hint" id="presetInfo"></p>
+</section>
+
 <section class="card" data-aba="cards">
   <div class="row between">
-    <h2>Slides <span id="qtdSlides" class="muted"></span></h2>
+    <h2>Cards <span id="qtdSlides" class="muted"></span></h2>
     <div class="row">
       <button id="btnExemplo" class="ghost" type="button">Exemplo</button>
       <button id="btnAdd" class="ghost" type="button">+ Slide</button>
     </div>
   </div>
+  <div id="dropMidia" class="drop-midia" tabindex="0" aria-label="Área para arrastar fotos e vídeos">
+    <span class="drop-icone" aria-hidden="true">+</span>
+    <b>Arraste fotos e vídeos para cá</b>
+    <span>Vários de uma vez: a quantidade de arquivos vira a quantidade de cards, sozinha. Soltar aqui substitui o conjunto; soltar sobre um card troca aquele card.</span>
+    <button id="btnBuscarMidias" class="primary small" type="button">Buscar fotos/vídeos</button>
+    <span id="qtdMidias" class="qtd-midias">0 mídias</span>
+  </div>
+  <div class="grid2">
+    <label class="fld"><span>Vídeo no card</span>
+      <select id="videoDuracao">
+        <option value="loop" selected>Cortar no tempo do carrossel; se for mais curto, repetir (loop)</option>
+        <option value="congelar">Cortar no tempo; se for mais curto, congelar no último frame</option>
+        <option value="cortar">Cortar no tempo, sem repetir</option>
+      </select>
+    </label>
+    <label class="fld"><span>Áudio do vídeo</span>
+      <span class="checks"><label><input id="optAudioVideo" type="checkbox"> Ligar o áudio dos vídeos (padrão: mudo)</label></span>
+    </label>
+  </div>
   <div id="preview" class="preview" aria-label="Prévia dos slides"></div>
   <div id="slides"></div>
-  <p class="hint">Cada slide vira um card do carrossel. No modo “camadas selecionadas”, selecione as camadas na comp do AE e clique em criar — os textos abaixo são ignorados. Imagem/vídeo é opcional: sem mídia, o card usa número gigante + forma de destaque. 5 a 8 cards funcionam melhor no anel 3D.</p>
+  <p class="hint">Foto e vídeo misturam no mesmo carrossel (máx. 12 cards). Arraste pelo ↕ para reordenar. Headline é opcional — sem mídia, o card usa número gigante e forma de destaque. No modo “camadas selecionadas”, os textos abaixo são ignorados.</p>
 </section>
 
 
@@ -250,12 +313,45 @@
     <p id="pvAnimVazio" class="hint">Crie o carrossel e o preview animado aparece aqui, renderizado do seu After Effects.</p>
   </div>
   <div class="row pv-controls">
-    <button id="btnPvPlay" class="ghost" type="button" disabled>⏸ Pausar</button>
-    <input id="pvScrub" type="range" min="0" max="23" step="1" value="0" style="flex:1" disabled>
+    <button id="btnPvPlay" class="ghost" type="button" disabled>Pausar</button>
+    <input id="pvScrub" type="range" min="0" max="23" step="1" value="0"  disabled>
     <span id="pvTempo" class="muted"></span>
   </div>
 </section>
 
+
+<section class="card" data-aba="texto">
+  <h2>Carrossel de texto</h2>
+  <p class="hint">Uma palavra ou frase curta por linha. Vira um anel 3D de texto na sua comp. Headline continua opcional nos cards de foto — aqui o texto é o próprio card.</p>
+  <label class="fld"><span>Palavras (uma por linha, pelo menos 3)</span>
+    <textarea id="textoPalavras" rows="6" placeholder="Ex.:&#10;NOVO&#10;CURSO&#10;AO VIVO&#10;INSCREVA-SE"></textarea>
+  </label>
+  <button id="btnCriarTexto" class="primary" type="button">Criar carrossel de texto</button>
+</section>
+
+<section class="card" data-aba="atualizacoes">
+  <h2>Atualizações</h2>
+  <p class="hint">O ORBE confere sozinho se há versão nova ao abrir. Antes de instalar uma atualização, feche o After Effects e o Premiere.</p>
+  <div class="row">
+    <button id="btnCheckUpdate" class="ghost" type="button">Verificar atualização</button>
+    <button id="btnDiagnostico" class="ghost" type="button">Copiar diagnóstico</button>
+  </div>
+  <p class="hint" id="diagInfo">O diagnóstico copia versão do ORBE, do programa e do sistema — sem nome de comp, clipe ou camada. Nada é enviado automaticamente: só copia, e você cola onde quiser.</p>
+  <div class="checks">
+    <label><input id="optCanalBeta" type="checkbox"> Receber versões beta (teste) — opcional, desligado por padrão</label>
+  </div>
+  <p class="hint" id="canalInfo"></p>
+  <h3>Novidades</h3>
+  <div id="changelog" class="changelog"></div>
+  <div class="row">
+    <button id="btnVerTour" class="ghost" type="button">Ver o tour de primeiro uso</button>
+  </div>
+  <details><summary>Acesso privado de atualização</summary>
+    <div class="row"><button id="btnGerarChave" class="ghost" type="button">1 · Gerar minha chave no GitHub</button></div>
+    <label class="fld"><span>2 · Token do GitHub (só seu, fica neste PC)</span>
+    <input id="ghToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
+  </details>
+</section>
 
 <section class="card" data-aba="correcoes">
   <h2>Correções <small>(só na versão Alpha)</small></h2>
@@ -267,30 +363,34 @@
     </select>
   </label>
   <label class="fld"><span>O que aconteceu / sua ideia</span>
-    <textarea id="corrTexto" rows="5" placeholder="Ex.: no modo Cilindro com fotos selecionadas deu erro... / seria bom ter um modo..."></textarea>
+    <textarea id="corrTexto" rows="5" placeholder="Ex.: no modo Cilindro com fotos selecionadas deu erro… / seria bom ter um modo…"></textarea>
   </label>
   <label class="fld"><span>Seu nome ou @ (opcional)</span>
     <input id="corrNome" type="text" placeholder="@seuusuario">
   </label>
+  <div class="checks">
+    <label><input id="optIncluirDiagnostico" type="checkbox"> Incluir diagnóstico técnico (versões e último erro, sem nomes de comp/clipe/camada)</label>
+  </div>
   <button id="btnCorrecao" class="primary" type="button">Enviar</button>
   <p class="hint" id="corrInfo"></p>
 </section>
 
 <section class="actions">
-  <button id="btnCriar" class="primary" type="button">Criar carrossel</button>
-  <button id="btnRender" class="secondary" type="button" disabled>Adicionar à fila de render</button>
-  <button id="btnExportar3D" class="secondary" type="button">Exportar ponte 3D (câmera e cards)</button>
-  <button id="btnAtualizar" class="secondary" type="button" disabled>Atualizar mídias dos cards (troque as imagens e clique)</button>
-  <button id="btnCheckUpdate" class="ghost" type="button">Verificar atualização</button>
-  <details><summary style="cursor:pointer;color:var(--mut);margin:8px 0">Acesso privado de atualização</summary>
-    <label class="fld"><span>Token do GitHub (só seu, fica neste PC)</span>
-      <button id="btnGerarChave" class="ghost" type="button">1 · Gerar minha chave no GitHub</button>
-    <input id="ghToken" type="password" placeholder="github_pat_..."></label>
+  <details class="mais-acoes">
+    <summary>Render, ponte 3D, atualizar mídias e remover</summary>
+    <div class="grade-acoes">
+      <button id="btnRender" class="secondary" type="button" disabled>Adicionar à fila de render</button>
+      <button id="btnExportar3D" class="secondary" type="button">Exportar ponte 3D (câmera e cards)</button>
+      <button id="btnAtualizar" class="secondary" type="button" disabled title="Troque as imagens e clique para atualizar os cards criados">Atualizar mídias dos cards</button>
+      <button id="btnRemover" class="secondary" type="button" disabled title="Desfaz a criação, sem tocar no resto do projeto">Remover carrossel criado</button>
+    </div>
   </details>
-  <p id="status" class="status">Preencha e clique em criar. Nada é renderizado sem você mandar.</p>
+  <button id="btnCriar" class="primary" type="button">Criar carrossel</button>
+  <p id="status" class="status" role="status" aria-live="polite">Arraste as mídias na aba Cards, ajuste a prévia e clique em criar. Nada é renderizado sem você mandar.</p>
 </section>
 
 <script src="CSInterface.js"></script>
+<script src="domain.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

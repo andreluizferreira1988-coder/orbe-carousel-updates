@@ -42,6 +42,20 @@ CSInterface.prototype.getSystemPath = function (pathType) {
     return "";
 };
 
+// Abre o link no navegador padrao do sistema. Sem este metodo o botao de
+// contato/chave era morto por construcao, mesmo com o link preenchido
+// (achado do veredito 2026-12-20). Devolve true so se o CEP aceitou;
+// link invalido ou fora do host devolve false p/ o painel avisar.
+CSInterface.prototype.openURLInDefaultBrowser = function (url) {
+    if (!url || !/^https?:\/\//i.test(String(url))) return false;
+    if (window.__adobe_cep__ &&
+        typeof window.__adobe_cep__.openURLInDefaultBrowser === "function") {
+        window.__adobe_cep__.openURLInDefaultBrowser(String(url));
+        return true;
+    }
+    return false;
+};
+
 CSInterface.prototype.addEventListener = function (type, listener, obj) {
     if (window.__adobe_cep__) {
         window.__adobe_cep__.addEventListener(type, listener, obj);
