@@ -1,15 +1,15 @@
 {
-  "name": "Alpha 0.52",
-  "version": "0.52.0",
-  "notes": "ORBE Alpha 0.52: varredura completa de correcoes - atualizador preserva a variante instalada, trial monotonico, galeria e render reforcados. Headline opcional.",
+  "name": "Alpha 0.53",
+  "version": "0.53.0",
+  "notes": "ORBE Alpha 0.53: onboarding completo na primeira execucao - tour guiado do arrastar fotos ao criar carrossel, pulavel, nao repete. Headline opcional.",
   "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
   "sha256": {
-    "CSXS/manifest.xml": "46c01a3996e5aa8841c1db90d189b5a50f999c37c0afc78c93b42802b61ea7cf",
-    "client/index.html": "81d4a1868ae64c21e12c22bd34d1ae35190593662bcf86e84c8fe9c9e8f4f3a4",
+    "CSXS/manifest.xml": "506831e898e7d30fdeb653696c70b9c1a16145cc001ca4deb44003d91f004375",
+    "client/index.html": "3c223369eff63a3b837d0cc870d67bfe86ae6c1ba1448b1a66d1b6288d6416bd",
     "client/CSInterface.js": "5654cb2f001cefc1191fb7fe4e9765737be0a8b85a0f5ef8e43018a0e296df14",
-    "client/domain.js": "2f7d025ff9a71b620998a58ee17a48e4e38f01b1946fcc87ba8d7fc8db1ee86b",
-    "client/main.js": "3bbbb1fa106c7d1ec5f5d839eae301b9d6164b3c5bb28574295d8c304f86c0c5",
-    "client/style.css": "7682c82716a8c60219642874502ddffdb00f4c8d6af8fc7b01d794e9be1ffa03",
-    "host/hostscript.jsx": "e02c27839ba788aa352f5dc3746b26eca53af4979cef7f3948fc721db51ff04e"
+    "client/domain.js": "b5b6e85aacff54bb203f9dd439c6d06c629608964d4bb934bc334a91b2b061d7",
+    "client/main.js": "db0bbe2b33ad8a906f64a17b09312eafd0c3a894b5f85c66218bb5eacffbc858",
+    "client/style.css": "3d318f49df55039e8ae66ace84432a7d7718c86f6e1c2ae1a01a1c3d479b2009",
+    "host/hostscript.jsx": "eb5c0dd523a5fd6332aeda75db3bf9e3a16c71d76991f3538c32e8e5feb61d12"
   }
 }

@@ -1,4 +1,4 @@
-/* ORBE — Carousel Studio · Alpha 0.52
+/* ORBE — Carousel Studio · Alpha 0.53
    Redesign visual 2026-12-20: minimalista, prévia como herói.
    Identidade do pack (PixelFlow): grafite, degradê azul→violeta, Inter,
    trilho lateral, Apple escuro. Só apresentação: ids/classes do JS intactos. */
@@ -225,9 +225,38 @@ summary:focus-visible,.drop-midia:focus-visible,.gal-item:focus-visible{
 .update-top b{color:var(--txt);font-size:13.5px;letter-spacing:-.01em}
 .update-top p{margin:6px 0;color:var(--mut)}
 #trialBox{border-color:rgba(255,207,135,.45);background:linear-gradient(120deg,rgba(255,180,84,.10),transparent),var(--card)}
-.onboarding ol{margin:9px 0 12px;padding-left:19px;color:var(--mut)}
-.onboarding li{margin:5px 0}
-.onboarding li b{color:var(--txt);font-size:inherit}
+/* Onboarding completo (0.53): coach mark flutuante + spotlight nao-modal.
+   O painel continua clicavel por baixo (quem ja usa nao fica preso);
+   o escurecido e so visual (pointer-events:none). Contraste AA: texto
+   --mut/--txt sobre --card, progresso --mut-2 (>=4.5:1 no cartao). */
+.tour-spotlight{
+  position:fixed;z-index:55;pointer-events:none;border:2px solid var(--acc);
+  border-radius:16px;box-shadow:0 0 0 9999px rgba(8,10,15,.62),
+  0 0 0 5px rgba(110,168,255,.22),0 14px 34px rgba(0,0,0,.40);
+  transition:left .22s ease,top .22s ease,width .22s ease,height .22s ease;
+}
+.onboarding{
+  position:fixed;z-index:60;left:104px;bottom:178px;
+  width:min(374px,calc(100vw - 118px));
+  background:var(--grad-soft),var(--card);
+  border:1px solid rgba(110,168,255,.46);border-radius:16px;
+  padding:14px 16px 13px;box-shadow:0 22px 48px rgba(0,0,0,.52);
+  animation:orbe-entra .22s ease both;
+}
+.onb-topo{margin-bottom:7px}
+.onb-progresso{
+  margin:0;color:var(--mut-2);font-size:11px;font-weight:700;
+  letter-spacing:.07em;text-transform:uppercase;font-variant-numeric:tabular-nums;
+}
+.onb-idioma{min-height:32px;padding:4px 12px;font-size:11px;font-weight:700}
+.onb-barra{height:4px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin-bottom:11px}
+.onb-barra span{display:block;height:100%;width:9%;border-radius:99px;background:var(--grad);transition:width .22s ease}
+.onboarding b{color:var(--txt);font-size:15px;letter-spacing:-.015em;line-height:1.3;display:block}
+.onboarding b:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:6px}
+.onboarding p{margin:6px 0 0;color:var(--mut);line-height:1.58}
+.onboarding .onb-acoes{margin-top:13px;flex-wrap:wrap}
+.onb-espaco{flex:1}
+.onb-acoes button{min-height:38px;padding:8px 12px;font-size:12px;white-space:nowrap}
 
 /* ---------- Cards: mídia primeiro ---------- */
 .drop-midia{
@@ -369,6 +398,7 @@ body.modo-leve .galeria{display:none}
   .grid3{grid-template-columns:1fr 1fr 1fr;gap:8px}
   .galeria{gap:7px}
   .actions{left:76px;right:11px}
+  .onboarding{left:84px;width:calc(100vw - 95px);padding:13px 14px 12px}
   .mais-acoes .grade-acoes{grid-template-columns:1fr}
   .slide-head{flex-wrap:wrap}
   .midia-thumb img,.midia-thumb .thumb-vazio{width:58px;height:58px;flex-basis:58px}

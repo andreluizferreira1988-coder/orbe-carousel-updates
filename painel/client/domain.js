@@ -287,9 +287,137 @@
     return { ok: true, arquivos: saida, variante: v };
   }
 
+  // Onboarding completo da primeira execucao (Alpha 0.53): passos na
+  // ordem real do fluxo, PT/EN, puros (sem DOM/host) p/ testar fora do
+  // AE. O painel (main.js) so desenha spotlight/coach mark e navega as
+  // abas; alvo e um seletor do painel real. Trial so e explicado na
+  // variante betatester (oficial/teste nao veem texto de trial/venda).
+  function tourIdioma(locale) {
+    var loc = String(locale || "");
+    if (!loc) return "pt"; // sem locale do host, o painel e pt-BR
+    return /^pt/i.test(loc) ? "pt" : "en";
+  }
+  var TOUR_TEXTOS = {
+    pt: {
+      progresso: "Passo {n} de {total}", voltar: "Voltar", proximo: "Próximo",
+      comecar: "Começar", concluir: "Concluir", pular: "Pular tour",
+      exemplo: "Usar o exemplo", idioma: "EN",
+      idiomaRotulo: "Ver o tour em inglês"
+    },
+    en: {
+      progresso: "Step {n} of {total}", voltar: "Back", proximo: "Next",
+      comecar: "Start", concluir: "Finish", pular: "Skip tour",
+      exemplo: "Use the example", idioma: "PT",
+      idiomaRotulo: "Ver o tour em português"
+    }
+  };
+  function tourPassos(variante, idioma) {
+    var en = idioma === "en";
+    var beta = variante === "betatester";
+    function p(id, aba, alvo, pt, enT, acao) {
+      var t = en ? enT : pt;
+      return { id: id, aba: aba, alvo: alvo, titulo: t[0], texto: t[1],
+               dica: t[2] || "", acao: acao || "" };
+    }
+    return [
+      p("boas-vindas", "criar", "#stage",
+        ["Bem-vindo ao ORBE",
+         "Em cerca de 1 minuto você sai daqui com o primeiro carrossel criado na sua comp. Nada muda no After Effects até você clicar em criar — e dá para pular este tour quando quiser." +
+           (beta ? " Esta é a versão de teste de 90 dias; o último passo explica como funciona." : ""),
+         "Use Próximo/Voltar, as setas do teclado ou Pular tour. Esc também pula."],
+        ["Welcome to ORBE",
+         "In about a minute you will have your first carousel created in your comp. Nothing changes in After Effects until you click create — and you can skip this tour at any time." +
+           (beta ? " This is the 90-day trial version; the last step explains how it works." : ""),
+         "Use Next/Back, the arrow keys, or Skip tour. Esc skips too."]),
+      p("midias", "cards", "#dropMidia",
+        ["1 · Traga suas fotos e vídeos",
+         "Na aba Cards, arraste fotos e vídeos para esta área — vários de uma vez, foto e vídeo misturados. Sem arrastar, clique em Buscar fotos/vídeos e selecione os arquivos.",
+         "Pelo teclado: foque esta área e aperte Enter para abrir o Buscar."],
+        ["1 · Bring your photos and videos",
+         "In the Cards tab, drag photos and videos into this area — several at once, photos and videos mixed. Or click Browse photos/videos and pick the files.",
+         "Keyboard: focus this area and press Enter to open the file picker."]),
+      p("quantidade", "cards", "#qtdMidias",
+        ["2 · A quantidade de cards é automática",
+         "A quantidade de arquivos vira a quantidade de cards, sozinha (de 2 a 12). Soltar um conjunto novo substitui o anterior; soltar sobre um card troca aquele card e os extras entram no fim.",
+         "Reordene arrastando pela alça ↕ de cada card."],
+        ["2 · Card count is automatic",
+         "The number of files becomes the number of cards, automatically (2 to 12). Dropping a new set replaces the previous one; dropping onto a card swaps that card and extras are appended.",
+         "Reorder by dragging each card's ↕ handle."]),
+      p("previa", "criar", "#stage",
+        ["3 · Confira na prévia",
+         "A prévia central anima o carrossel do jeito que ele vai nascer: modo, formato, cores e material. Troque o modo na galeria abaixo dela. É só prévia — nada muda no After Effects ainda.",
+         "Pausar congela a prévia; Modo leve alivia painéis mais fracos."],
+        ["3 · Check the preview",
+         "The central preview animates the carousel exactly as it will be created: mode, format, colors and material. Switch modes in the gallery below it. It is only a preview — nothing changes in After Effects yet.",
+         "Pause freezes the preview; Light mode helps weaker machines."]),
+      p("headline", "cards", "#slides textarea[data-campo=\"headline\"]",
+        ["4 · Headline é opcional",
+         "Cada card pode ter kicker, headline e texto de apoio — mas nenhum é obrigatório. Sem headline, o card é só a foto/vídeo, limpo. Preencha só o que fizer sentido.",
+         "Sem mídia e sem texto, o card usa número gigante e forma de destaque."],
+        ["4 · Headline is optional",
+         "Each card can have a kicker, headline and supporting text — but none of them is required. With no headline, the card is just the photo/video, clean. Fill in only what makes sense.",
+         "With no media and no text, the card uses a giant number and accent shape."]),
+      p("exemplo", "cards", "#btnExemplo",
+        ["5 · Sem mídia perfeita? Use o exemplo",
+         "O botão Exemplo preenche 5 cards prontos para criar e testar agora, sem precisar das fotos finais. Se você já trouxe mídias, elas são preservadas — o exemplo só completa os textos vazios.",
+         "Depois é só trocar as mídias e clicar em criar de novo."],
+        ["5 · No perfect media yet? Use the example",
+         "The Example button fills 5 ready-made cards so you can create and test right now, without the final photos. If you already added media, it is preserved — the example only fills empty text.",
+         "Later, just swap the media and click create again."], "exemplo"),
+      p("criar", "criar", "#btnCriar",
+        ["6 · Criar o carrossel na sua comp",
+         "Criar carrossel monta uma comp exclusiva dentro do seu projeto, com as mídias guardadas e tudo editável na camada CONTROLE. Sua comp e seus arquivos originais não são alterados, e nada é renderizado sem você mandar.",
+         "No Premiere, o mesmo botão cria via Dynamic Link com o After Effects."],
+        ["6 · Create the carousel in your comp",
+         "Create carousel builds an exclusive comp inside your project, with your media stored and everything editable on the CONTROLE layer. Your comp and original files are untouched, and nothing renders unless you ask.",
+         "In Premiere, the same button creates via Dynamic Link with After Effects."]),
+      p("desfazer", "criar", "#maisAcoes",
+        ["7 · Desfazer é um Ctrl+Z só",
+         "A criação inteira entra num grupo de desfazer só: um Ctrl+Z (Cmd+Z no Mac) desfaz tudo. Para tirar só o carrossel depois, abra esta área acima do Criar e use Remover carrossel criado — o resto do projeto fica.",
+         "Render, ponte 3D e atualizar mídias também moram aqui."],
+        ["7 · Undo is a single Ctrl+Z",
+         "The whole creation is one undo group: a single Ctrl+Z (Cmd+Z on Mac) undoes everything. To remove only the carousel later, open this area above Create and use Remove created carousel — the rest of the project stays.",
+         "Render, 3D bridge and media update also live here."]),
+      p("presets", "criar", "#presetsCard",
+        ["8 · Presets guardam seu estilo",
+         "Meus presets, na aba Carrossel, salva modo, estilo e textos para reaplicar depois — e exporta/importa em JSON para levar a outro computador. Caminhos das suas mídias nunca entram no preset exportado.",
+         "Ao aplicar um preset, as mídias atuais ficam onde estão."],
+        ["8 · Presets keep your style",
+         "My presets, in the Carousel tab, saves mode, style and text to reapply later — and exports/imports JSON to take to another computer. Your media paths never go into an exported preset.",
+         "Applying a preset keeps your current media in place."]),
+      p("ajuda", "atualizacoes", "#atualizacoesCard",
+        ["9 · Atualizações, diagnóstico e ajuda",
+         "A aba Atualizações (trilho à esquerda) confere versão nova sozinha e guarda as novidades. Copiar diagnóstico copia versão do ORBE e do programa, sem nome de comp ou clipe, para colar onde for pedir ajuda — nada é enviado automaticamente.",
+         "É aqui, em Ajuda, que fica o botão para ver este tour de novo."],
+        ["9 · Updates, diagnostics and help",
+         "The Updates tab (left rail) checks for new versions by itself and keeps the changelog. Copy diagnostics copies the ORBE and host versions, with no comp or clip names, to paste wherever you ask for help — nothing is sent automatically.",
+         "This is also where Help keeps the button to watch this tour again."]),
+      beta
+        ? p("trial", "atualizacoes", "#atualizacoesCard",
+          ["10 · Seu período de teste: 90 dias",
+           "O teste começa na primeira abertura e dura 90 dias, com tudo liberado. Atualizar o ORBE não zera o prazo. Quando terminar, o botão Criar bloqueia e aparece um botão para falar com a gente e continuar usando — sem chave para digitar.",
+           "Seu trabalho e seus presets continuam no seu computador."],
+          ["10 · Your trial: 90 days",
+           "The trial starts on first open and lasts 90 days, with everything unlocked. Updating ORBE does not reset the clock. When it ends, the Create button locks and a button appears to talk to us and keep using it — no key to type.",
+           "Your work and presets stay on your computer."])
+        : p("pronto", "criar", "#btnCriar",
+          ["10 · Pronto: é só criar",
+           "Arraste as mídias na aba Cards, confira a prévia e clique em Criar carrossel. Este tour não aparece de novo — se quiser rever, ele fica em Atualizações > Ajuda.",
+           "Bom carrossel!"],
+          ["10 · Ready: just create",
+           "Drag your media in the Cards tab, check the preview and click Create carousel. This tour will not show again — to watch it later, it lives in Updates > Help.",
+           "Happy carousel!"])
+    ];
+  }
+
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.53", notas: [
+      "Onboarding completo na primeira abertura: tour guiado com spotlight na ordem real do fluxo (mídias, quantidade automática, prévia, headline opcional, exemplo, criar, desfazer, presets, atualizações/diagnóstico), em português ou inglês, pulável sempre e sem repetir depois.",
+      "Quem já usava o ORBE não é interrompido: o tour novo só aparece na primeira execução; para rever, Atualizações > Ajuda > Ver o tour de novo.",
+      "Exemplo preserva as mídias já trazidas e só completa textos vazios."
+    ] },
     { versao: "Alpha 0.52", notas: [
       "Atualização preserva a variante instalada (TESTE/BETATESTER não viram oficial; trial de 90 dias intacto).",
       "Modos da galeria que faltavam no seletor voltaram a funcionar (Grade Radial/Morph/Esfera, Screen Wall, Sequenciador, Carrossel de Texto).",
@@ -423,6 +551,7 @@
     varianteCanalCompativel: varianteCanalCompativel,
     preservarVariante: preservarVariante,
     MODOS: MODOS, montarPreset: montarPreset, validarPreset: validarPreset,
-    sanitizarDiagnostico: sanitizarDiagnostico, criarCache: criarCache
+    sanitizarDiagnostico: sanitizarDiagnostico, criarCache: criarCache,
+    tourIdioma: tourIdioma, TOUR_TEXTOS: TOUR_TEXTOS, tourPassos: tourPassos
   };
 })(typeof window !== "undefined" ? window : this);

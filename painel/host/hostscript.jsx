@@ -1,4 +1,4 @@
-// ORBE Carousel Studio Alpha 0.52 - motor ExtendScript (ES3)
+// ORBE Carousel Studio Alpha 0.53 - motor ExtendScript (ES3)
 // Plugin separado do PixelFlow. Modos: cilindro, hexagono, linear (Apple),
 // texto3d e slides. Expressoes universais (indice, nao nome localizado).
 // Referencias de comportamento estudadas: tutoriais publicos de carrossel 3D /

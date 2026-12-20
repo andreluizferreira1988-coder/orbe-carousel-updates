@@ -79,7 +79,9 @@ var TRIAL_KEY = "orbeTrialInicio." + VARIANTE;
 var TRIAL_VISTO_KEY = "orbeTrialVisto." + VARIANTE;
 var LOG_KEY = "orbeLog." + VARIANTE;
 var PRESETS_KEY = "orbePresets." + VARIANTE;
-var ONBOARDING_KEY = "orbeOnboarding." + VARIANTE + ".v1";
+var ONBOARDING_KEY = "orbeOnboarding." + VARIANTE + ".v2";
+var ONBOARDING_V1_KEY = "orbeOnboarding." + VARIANTE + ".v1";
+var ONBOARDING_IDIOMA_KEY = "orbeOnboardingIdioma." + VARIANTE;
 var MODO_LEVE_KEY = "orbeModoLeve." + VARIANTE;
 var CANAL_BETA_KEY = "orbeCanalBeta." + VARIANTE;
 // Storage proprio por variante (regra do pack): sessao, token, erro,
@@ -91,6 +93,20 @@ var TOKEN_KEY = "carrossel_gh_token." + VARIANTE;
 var ERRO_KEY = "orbe_ultimo_erro." + VARIANTE;
 var PENDING_KEY = "carrossel_pending_update." + VARIANTE;
 var VISUAL_KEY = "orbe_visual_v5." + VARIANTE;
+// Quem ja usava antes desta abertura (tour antigo visto, sessao ou
+// presets salvos) nao ve o tour novo ao atualizar. Capturado na carga,
+// antes do init salvar a sessao da abertura atual. Por variante: usar
+// o OFICIAL nao esconde o tour do TESTE/BETATESTER e vice-versa.
+var JA_USAVA_ORBE = (function () {
+  try {
+    if (localStorage.getItem(ONBOARDING_V1_KEY) === "1") return true;
+    if (localStorage.getItem(SESSAO_KEY) ||
+        localStorage.getItem("carrosselAE")) return true;
+    var presets = localStorage.getItem(PRESETS_KEY);
+    if (presets && presets !== "[]") return true;
+  } catch (e) {}
+  return false;
+})();
 function lerStorage(chave, chaveAntiga) {
   try {
     var v = localStorage.getItem(chave);
@@ -319,7 +335,7 @@ function coletar() {
   var duracao = parseFloat($("duracao").value);
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var cfg = {
-    versao: "0.52.0",
+    versao: "0.53.0",
     modoLeve: !!modoLeve,
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
@@ -602,14 +618,36 @@ function importarPreset() {
   infoPreset("Preset '" + v.preset.nome + "' importado e aplicado.");
 }
 function exemplo() {
-  $("titulo").value = "Carrossel 3D de exemplo";
-  slides = [
-    novoSlide({ headline: "Foto 1" }), novoSlide({ headline: "Foto 2" }),
-    novoSlide({ headline: "Foto 3" }), novoSlide({ headline: "Foto 4" }),
-    novoSlide({ headline: "Foto 5" })
-  ];
-  renderSlides(); salvar();
-  status("Exemplo preenchido. Troque textos/mídias e clique em criar.");
+  // Exemplo pronto p/ testar sem midia perfeita. Se ja ha midias, elas
+  // sao preservadas (nada do usuario e apagado): so completa textos
+  // vazios. Sem midia, monta 5 cards de texto criaveis na hora.
+  var tinhaMidia = qtdMidias() > 0;
+  if (!tinhaMidia) {
+    $("titulo").value = "Carrossel 3D de exemplo";
+    if ($("modo")) $("modo").value = "coverflow";
+    slides = [
+      novoSlide({ kicker: "PASSO 1", headline: "Comece por aqui",
+                  sub: "Troque pela sua primeira foto ou vídeo." }),
+      novoSlide({ kicker: "PASSO 2", headline: "Foto ou vídeo",
+                  sub: "Arraste na aba Cards: a quantidade vira cards." }),
+      novoSlide({ kicker: "PASSO 3", headline: "Headline é opcional",
+                  sub: "Sem texto, o card é só a mídia, limpo." }),
+      novoSlide({ kicker: "PASSO 4", headline: "Confira a prévia",
+                  sub: "Modo, cores e material animando no painel." }),
+      novoSlide({ kicker: "PASSO 5", headline: "Clique em criar",
+                  sub: "Nasce uma comp editável no seu projeto." })
+    ];
+  } else {
+    if (!$("titulo").value.trim()) $("titulo").value = "Meu carrossel";
+    slides.forEach(function (s, i) {
+      if (!s.headline.trim()) s.headline = "Foto " + (i + 1);
+    });
+  }
+  if ($("optTextos")) $("optTextos").checked = true;
+  renderSlides(); salvar(); desenharStageEstatico();
+  status(tinhaMidia
+    ? "Exemplo aplicado sem apagar suas mídias. Confira a prévia na aba Carrossel e clique em criar."
+    : "Exemplo pronto: 5 cards para criar agora. Confira a prévia na aba Carrossel e clique em criar.", "ok");
 }
 
 // ---------- Preview animado real (frames PNG da comp via saveFrameToPng) ----------
@@ -1041,8 +1079,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.52.0";
-var CA_DISPLAY = "Alpha 0.52";
+var CA_VERSION = "0.53.0";
+var CA_DISPLAY = "Alpha 0.53";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/CSInterface.js",
                    "client/domain.js", "client/main.js", "client/style.css",
@@ -1812,8 +1850,32 @@ function init() {
     ligar("btnPresetImportar", "click", importarPreset);
   });
   secaoInit("onboarding e modo leve", function () {
-    ligar("btnOnbOk", "click", function () { fecharOnboarding(); });
-    ligar("btnOnbPular", "click", function () { fecharOnboarding(); });
+    ligar("btnOnbOk", "click", tourProximo);
+    ligar("btnOnbVoltar", "click", tourVoltar);
+    ligar("btnOnbPular", "click", tourPular);
+    ligar("btnOnbExemplo", "click", function () {
+      exemplo();
+      tourIrPara(tour.passo + 1);
+    });
+    ligar("btnOnbIdioma", "click", function () {
+      tour.idioma = tour.idioma === "en" ? "pt" : "en";
+      try { localStorage.setItem(ONBOARDING_IDIOMA_KEY, tour.idioma); } catch (eI) {}
+      tour.passos = DOM.tourPassos(VARIANTE, tour.idioma);
+      tourRender(false);
+      var b = $("btnOnbIdioma");
+      if (b && b.focus) b.focus();
+    });
+    var caixaTour = $("onboarding");
+    if (caixaTour) caixaTour.addEventListener("keydown", function (ev) {
+      if (!tour.ativo) return;
+      if (ev.key === "Escape") { ev.preventDefault(); tourPular(); }
+      else if (ev.key === "ArrowRight") { ev.preventDefault(); tourProximo(); }
+      else if (ev.key === "ArrowLeft") { ev.preventDefault(); tourVoltar(); }
+    });
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("resize", tourPosicionar);
+      window.addEventListener("scroll", tourPosicionar, true);
+    }
     mostrarOnboarding(false);
     var leveSalvo = null;
     try { leveSalvo = localStorage.getItem(MODO_LEVE_KEY); } catch (eL) {}
@@ -1876,16 +1938,177 @@ function init() {
     }, 15000);
   });
 }
+// ---------- Onboarding completo (Alpha 0.53) ----------
+// Tour guiado da primeira execucao: spotlight + coach mark NAO-modal
+// (o painel continua clicavel por baixo; pular sempre visivel, Esc
+// pula). Passos/textos PT-EN puros no domain.js, na ordem real do
+// fluxo. Estado por variante (ONBOARDING_KEY v2): concluir/pular nao
+// repete, e quem ja usava (tour v1 visto ou sessao/presets salvos
+// antes desta abertura) nao e interrompido ao atualizar — rever fica
+// em Atualizacoes > Ajuda > Ver o tour de novo.
+var tour = { ativo: false, passo: 0, passos: [], idioma: "pt",
+             forcado: false, retornoFoco: null };
+function tourIdiomaInicial() {
+  try {
+    var salvo = localStorage.getItem(ONBOARDING_IDIOMA_KEY);
+    if (salvo === "pt" || salvo === "en") return salvo;
+  } catch (e) {}
+  var loc = "";
+  try { loc = hostInfo().idioma || ""; } catch (e2) {}
+  if (!loc && typeof navigator !== "undefined") {
+    loc = navigator.language || navigator.userLanguage || "";
+  }
+  return DOM.tourIdioma(loc);
+}
+function tourTextos() { return DOM.TOUR_TEXTOS[tour.idioma] || DOM.TOUR_TEXTOS.pt; }
+function tourAlvoEl(passo) {
+  if (!passo || !passo.alvo) return null;
+  try {
+    if (document.querySelector) return document.querySelector(passo.alvo);
+  } catch (e) {}
+  return null;
+}
+function tourMovimentoReduzido() {
+  if (modoLeve) return true;
+  try {
+    return !!(window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  } catch (e) { return false; }
+}
+function tourPosicionar() {
+  var box = $("onboarding"), spot = $("tourSpotlight");
+  if (!box || !tour.ativo) return;
+  var passo = tour.passos[tour.passo];
+  var alvo = tourAlvoEl(passo);
+  var r = null;
+  try { if (alvo && alvo.getBoundingClientRect) r = alvo.getBoundingClientRect(); }
+  catch (e) {}
+  if (!r || !r.width || !r.height) {
+    if (spot) spot.style.display = "none";
+    return; // sem retangulo (mock/host estranho): coach card no lugar padrao
+  }
+  var vw = window.innerWidth || 480, vh = window.innerHeight || 720;
+  var margem = 6;
+  var sx = Math.max(2, r.left - margem), sy = Math.max(2, r.top - margem);
+  var sw = Math.min(vw - sx - 2, r.width + margem * 2);
+  var sh = Math.min(vh - sy - 2, r.height + margem * 2);
+  if (spot) {
+    spot.style.display = "block";
+    spot.style.left = sx + "px"; spot.style.top = sy + "px";
+    spot.style.width = sw + "px"; spot.style.height = sh + "px";
+  }
+  var trilho = vw <= 380 ? 76 : 96;
+  var largura = box.offsetWidth || Math.min(374, vw - trilho - 22);
+  var altura = box.offsetHeight || 210;
+  var esquerda = Math.max(trilho + 8,
+    Math.min(r.left, vw - largura - 8));
+  var topo = r.bottom + 14;
+  if (topo + altura > vh - 8) topo = r.top - altura - 14;
+  topo = Math.max(8, Math.min(topo, vh - altura - 8));
+  box.style.left = esquerda + "px";
+  box.style.top = topo + "px";
+  box.style.bottom = "auto";
+}
+function tourRender(focar) {
+  var passo = tour.passos[tour.passo];
+  var box = $("onboarding");
+  if (!passo || !box) return;
+  var t = tourTextos();
+  mostrarAba(passo.aba);
+  box.style.display = "block";
+  $("onbTitulo").textContent = passo.titulo;
+  $("onbTexto").textContent = passo.texto;
+  $("onbDica").textContent = passo.dica || "";
+  $("onbDica").style.display = passo.dica ? "block" : "none";
+  $("onbProgresso").textContent = t.progresso
+    .replace("{n}", String(tour.passo + 1))
+    .replace("{total}", String(tour.passos.length));
+  var fill = $("onbBarraFill");
+  if (fill) fill.style.width =
+    Math.round((tour.passo + 1) * 100 / tour.passos.length) + "%";
+  $("btnOnbPular").textContent = t.pular;
+  $("btnOnbVoltar").textContent = t.voltar;
+  $("btnOnbVoltar").disabled = tour.passo === 0;
+  $("btnOnbExemplo").textContent = t.exemplo;
+  $("btnOnbExemplo").style.display = passo.acao === "exemplo" ? "" : "none";
+  $("btnOnbOk").textContent = tour.passo === 0 ? t.comecar
+    : (tour.passo === tour.passos.length - 1 ? t.concluir : t.proximo);
+  var btnIdioma = $("btnOnbIdioma");
+  btnIdioma.textContent = t.idioma;
+  if (btnIdioma.setAttribute) btnIdioma.setAttribute("aria-label", t.idiomaRotulo);
+  var alvo = tourAlvoEl(passo);
+  if (alvo && alvo.scrollIntoView && passo.alvo !== "#btnCriar" &&
+      passo.alvo !== "#maisAcoes") {
+    try {
+      alvo.scrollIntoView({ block: "center",
+        behavior: tourMovimentoReduzido() ? "auto" : "smooth" });
+    } catch (e) { try { alvo.scrollIntoView(); } catch (e2) {} }
+  }
+  tourPosicionar();
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(tourPosicionar);
+  }
+  if (focar) {
+    var btn = $("btnOnbOk");
+    if (btn && btn.focus) btn.focus();
+  }
+}
+function tourIrPara(indice, focar) {
+  if (!tour.ativo) return;
+  tour.passo = Math.max(0, Math.min(indice, tour.passos.length - 1));
+  tourRender(focar !== false);
+}
+function tourProximo() {
+  if (!tour.ativo) return;
+  if (tour.passo >= tour.passos.length - 1) { fecharOnboarding("concluido"); return; }
+  tourIrPara(tour.passo + 1);
+}
+function tourVoltar() { if (tour.ativo) tourIrPara(tour.passo - 1); }
+function tourPular() { if (tour.ativo) fecharOnboarding("pulado"); }
 function mostrarOnboarding(forcar) {
   var box = $("onboarding");
-  if (!box) return;
-  var jaViu = false;
-  try { jaViu = localStorage.getItem(ONBOARDING_KEY) === "1"; } catch (e) {}
-  box.style.display = (forcar || !jaViu) ? "block" : "none";
+  if (!box) return false;
+  if (!forcar) {
+    var jaViu = null;
+    try { jaViu = localStorage.getItem(ONBOARDING_KEY); } catch (e) {}
+    if (jaViu) { box.style.display = "none"; return false; }
+    if (JA_USAVA_ORBE) {
+      // Atualizou ja usando: nao interromper. O tour completo fica em
+      // Ajuda; marca como existente p/ nao reavaliar a cada abertura.
+      try { localStorage.setItem(ONBOARDING_KEY, "existente"); } catch (e2) {}
+      box.style.display = "none";
+      return false;
+    }
+  }
+  tour.idioma = tourIdiomaInicial();
+  tour.passos = DOM.tourPassos(VARIANTE, tour.idioma);
+  tour.passo = 0;
+  tour.ativo = true;
+  tour.forcado = !!forcar;
+  try { tour.retornoFoco = document.activeElement || null; } catch (e3) {}
+  registrar("onboarding", (forcar ? "rever " : "primeira-execucao ") +
+            VARIANTE + " " + tour.idioma);
+  tourRender(true);
+  return true;
 }
-function fecharOnboarding() {
-  var box = $("onboarding");
+function fecharOnboarding(motivo) {
+  var box = $("onboarding"), spot = $("tourSpotlight");
+  var estavaAtivo = tour.ativo;
+  var forcado = tour.forcado;
+  tour.ativo = false;
   if (box) box.style.display = "none";
-  try { localStorage.setItem(ONBOARDING_KEY, "1"); } catch (e) {}
+  if (spot) spot.style.display = "none";
+  try {
+    localStorage.setItem(ONBOARDING_KEY, motivo || "concluido");
+  } catch (e) {}
+  if (!estavaAtivo) return;
+  registrar("onboarding", motivo || "concluido");
+  mostrarAba("criar");
+  status(tour.idioma === "en"
+    ? "Ready: drag media in the Cards tab, check the preview and click Create carousel."
+    : "Pronto: arraste as mídias na aba Cards, confira a prévia e clique em Criar carrossel.",
+    "ok");
+  var destino = forcado ? $("btnVerTour") : $("btnCriar");
+  if (destino && destino.focus) destino.focus();
 }
 document.addEventListener("DOMContentLoaded", init);

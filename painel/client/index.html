@@ -10,7 +10,7 @@
   <div class="logo" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="header-text">
     <h1>ORBE <span>Carousel Studio</span></h1>
-    <p>After Effects · Alpha 0.52 · nome provisório</p>
+    <p>After Effects · Alpha 0.53 · nome provisório</p>
   </div>
   <div class="header-pills">
     <span id="hostStatus" class="pill">…</span>
@@ -44,16 +44,22 @@
   <div class="row"><button id="btnContato" class="primary small" type="button">Falar com a gente</button></div>
   <p class="hint" id="trialInfo"></p>
 </div>
-<div id="onboarding" class="update-top onboarding" role="dialog" aria-modal="false" aria-labelledby="onbTitulo" style="display:none">
-  <b id="onbTitulo">Bem-vindo ao ORBE</b>
-  <ol>
-    <li>Arraste fotos/vídeos na aba <b>Cards</b> (ou use Buscar): a quantidade de arquivos vira a quantidade de cards.</li>
-    <li>Escolha o modo no Stage — a prévia anima aqui, nada muda no After Effects até você criar. Headline é opcional.</li>
-    <li>Clique em <b>Criar carrossel</b>: nasce uma comp exclusiva no seu projeto, editável na camada CONTROLE.</li>
-  </ol>
-  <div class="row">
-    <button id="btnOnbOk" class="primary small" type="button">Entendi, vamos lá</button>
+<div id="tourSpotlight" class="tour-spotlight" aria-hidden="true" style="display:none"></div>
+<div id="onboarding" class="onboarding" role="dialog" aria-modal="false" aria-labelledby="onbTitulo" aria-describedby="onbTexto" style="display:none">
+  <div class="row between onb-topo">
+    <p id="onbProgresso" class="onb-progresso" aria-live="polite">Passo 1 de 11</p>
+    <button id="btnOnbIdioma" class="ghost onb-idioma" type="button" aria-label="Ver o tour em inglês">EN</button>
+  </div>
+  <div class="onb-barra" aria-hidden="true"><span id="onbBarraFill"></span></div>
+  <b id="onbTitulo" tabindex="-1">Bem-vindo ao ORBE</b>
+  <p id="onbTexto"></p>
+  <p id="onbDica" class="hint"></p>
+  <div class="row onb-acoes">
     <button id="btnOnbPular" class="ghost" type="button">Pular tour</button>
+    <span class="onb-espaco"></span>
+    <button id="btnOnbVoltar" class="ghost" type="button">Voltar</button>
+    <button id="btnOnbExemplo" class="ghost" type="button" style="display:none">Usar o exemplo</button>
+    <button id="btnOnbOk" class="primary small" type="button">Começar</button>
   </div>
 </div>
 <section class="card stage-card" data-aba="criar">
@@ -256,7 +262,7 @@
   </div>
 </section>
 
-<section class="card" data-aba="criar" aria-labelledby="presetsTitulo">
+<section class="card" id="presetsCard" data-aba="criar" aria-labelledby="presetsTitulo">
   <h2 id="presetsTitulo">Meus presets</h2>
   <p class="hint">Guarde estilo, modo e textos para reaplicar depois. Exportar não leva caminhos das suas mídias; ao aplicar, as mídias atuais ficam.</p>
   <div class="grid2">
@@ -335,7 +341,7 @@
   <button id="btnCriarTexto" class="primary" type="button">Criar carrossel de texto</button>
 </section>
 
-<section class="card" data-aba="atualizacoes">
+<section class="card" id="atualizacoesCard" data-aba="atualizacoes">
   <h2>Atualizações</h2>
   <p class="hint">O ORBE confere sozinho se há versão nova ao abrir. Antes de instalar uma atualização, feche o After Effects e o Premiere.</p>
   <div class="row">
@@ -349,8 +355,10 @@
   <p class="hint" id="canalInfo"></p>
   <h3>Novidades</h3>
   <div id="changelog" class="changelog"></div>
+  <h3>Ajuda</h3>
+  <p class="hint">Primeira vez por aqui, ou quer rever o caminho do primeiro carrossel?</p>
   <div class="row">
-    <button id="btnVerTour" class="ghost" type="button">Ver o tour de primeiro uso</button>
+    <button id="btnVerTour" class="ghost" type="button">Ver o tour de novo</button>
   </div>
   <details><summary>Acesso privado de atualização</summary>
     <div class="row"><button id="btnGerarChave" class="ghost" type="button">1 · Gerar minha chave no GitHub</button></div>
@@ -382,7 +390,7 @@
 </section>
 
 <section class="actions">
-  <details class="mais-acoes">
+  <details class="mais-acoes" id="maisAcoes">
     <summary>Render, ponte 3D, atualizar mídias e remover</summary>
     <div class="grade-acoes">
       <button id="btnRender" class="secondary" type="button" disabled>Adicionar à fila de render</button>
