@@ -1,4 +1,4 @@
-// ORBE Carousel Studio Alpha 0.51 - motor ExtendScript (ES3)
+// ORBE Carousel Studio Alpha 0.52 - motor ExtendScript (ES3)
 // Plugin separado do PixelFlow. Modos: cilindro, hexagono, linear (Apple),
 // texto3d e slides. Expressoes universais (indice, nao nome localizado).
 // Referencias de comportamento estudadas: tutoriais publicos de carrossel 3D /
@@ -12,7 +12,8 @@ var CARROSSEL = (function () {
         return e;
     }
     function parse(s) {
-        s = String(s || "{}").replace(/^\s+|\s+$/g, "");
+        s = String(s || "{}").replace(/^\s+|\s+$/g, "")
+            .replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
         if (s.charAt(0) !== "{") throw erro("DADOS_INVALIDOS", "Dados invalidos vindos do painel. Feche e abra o painel.");
         try { return eval("(" + s + ")"); }
         catch (eParse) { throw erro("DADOS_INVALIDOS", "Dados invalidos vindos do painel. Feche e abra o painel."); }
@@ -25,7 +26,8 @@ var CARROSSEL = (function () {
     }
     function stringify(v) {
         if (v === null || v === undefined) return "null";
-        if (typeof v === "number" || typeof v === "boolean") return String(v);
+        if (typeof v === "number") return isFinite(v) ? String(v) : "null";
+        if (typeof v === "boolean") return String(v);
         if (typeof v === "string") return q(v);
         var out = [], i;
         if (Object.prototype.toString.call(v) === "[object Array]") {
@@ -329,7 +331,9 @@ var CARROSSEL = (function () {
         for (var ri = 1; ri <= app.project.numItems; ri++) {
             var existente = app.project.item(ri);
             try {
-                if (existente.file && existente.file.fsName === caminho) {
+                if (existente.file &&
+                    String(existente.file.fsName).replace(/\\/g, "/").toLowerCase() ===
+                    String(caminho).replace(/\\/g, "/").toLowerCase()) {
                     cacheMidia[caminho] = existente;
                     return existente;
                 }
@@ -351,6 +355,11 @@ var CARROSSEL = (function () {
     // (loop padrao / congelar no ultimo frame / cortar sem repetir).
     // Audio mudo por padrao, liga so se o painel pedir.
     function encaixar(layer, item, w, h, cx, cy, dur, cfg) {
+        if (!item.width || !item.height) {
+            throw erro("MIDIA_SEM_DIMENSAO",
+                "Uma midia nao tem imagem (audio ou arquivo invalido) e nao " +
+                "pode virar card. Troque por foto ou video. Nada foi mantido.");
+        }
         var escala = Math.max(w / item.width, h / item.height) * 100;
         prop(layer, "ADBE Scale").setValue([escala, escala]);
         prop(layer, "ADBE Position").setValue([cx, cy]);
@@ -921,6 +930,7 @@ var CARROSSEL = (function () {
                     "clamp(linear(Math.abs(x),0," + eixoExpr + "*0.6,100,of),of,100);", "opacidade do card");
             }
         }
+        try { pDesl = controle.property("ADBE Effect Parade").property("Deslocamento").property(1); } catch (eR3) {}
         keyframesGiro(cfg, pDesl, dur, n, total, -1);
         try { comp.openInViewer(); } catch (e2) {}
         return comp;
@@ -1012,6 +1022,7 @@ var CARROSSEL = (function () {
             setExpression(prop(rig, "ADBE Scale"), (cfg.modoLeve ? "posterizeTime(0);" : "") +
                 "var s=thisComp.layer('CONTROLE').effect('EscalaGlobal')(1);[s,s];", "escala do card");
         }
+        try { pProg = controle.property("ADBE Effect Parade").property("Progresso").property(1); } catch (eR4) {}
         keyframesGiro(cfg, pProg, dur, n, 1, 1);
         try { comp.openInViewer(); } catch (e) {}
         return comp;
@@ -1259,6 +1270,33 @@ var CARROSSEL = (function () {
             cfg.modoOriginal = cfg.modo; cfg.modo = MAPA_MODOS[cfg.modo];
         }
         passoAtual = "preparar dados";
+        // Preflight: dado invalido vira codigo claro, nunca excecao crua
+        // do AE no meio da criacao (dimensao/duracao/cores/modo/cards).
+        var MODOS_OK = { cilindro: 1, hexagono: 1, linear: 1, exponencial: 1,
+            texto3d: 1, circular2d: 1, caminho: 1, grade: 1, slides: 1 };
+        if (!MODOS_OK[cfg.modo]) {
+            throw erro("DADOS_INVALIDOS",
+                "Modo desconhecido (" + String(cfg.modo || "") + "). " +
+                "Escolha um modo na galeria e crie de novo. Nada foi criado.");
+        }
+        if (!(cfg.largura >= 64 && cfg.largura <= 7680) ||
+            !(cfg.altura >= 64 && cfg.altura <= 7680) ||
+            !(cfg.duracao >= 1 && cfg.duracao <= 120)) {
+            throw erro("DADOS_INVALIDOS",
+                "Formato ou duracao fora do aceito. Confira formato e " +
+                "duracao no painel. Nada foi criado.");
+        }
+        if (!cfg.cores || !cfg.cores.fundo || !cfg.cores.texto ||
+            !cfg.cores.destaque) {
+            throw erro("DADOS_INVALIDOS",
+                "Cores nao chegaram do painel. Feche e abra o painel. " +
+                "Nada foi criado.");
+        }
+        if (cfg.slides && cfg.slides.length > 12) {
+            throw erro("DADOS_INVALIDOS",
+                "Maximo de 12 cards nesta versao (vieram " +
+                cfg.slides.length + "). Nada foi criado.");
+        }
         cacheMidia = {};
         cfg._cores = { fundo: hex(cfg.cores.fundo), texto: hex(cfg.cores.texto),
                        destaque: hex(cfg.cores.destaque) };
@@ -1283,6 +1321,12 @@ var CARROSSEL = (function () {
                 var sel = compAtiva.selectedLayers || [];
                 if (sel.length < 2) {
                     throw erro("SEM_SELECAO", "Selecione pelo menos 2 camadas na comp ativa (Ctrl+clique).");
+                }
+                if (sel.length > 12) {
+                    throw erro("DADOS_INVALIDOS",
+                        "Maximo de 12 cards nesta versao: " + sel.length +
+                        " camadas selecionadas. Desmarque o excedente. " +
+                        "Nada foi criado.");
                 }
                 // Preflight: camada sem source (texto, forma, camera, luz,
                 // nulo) nao vira card de cor disfarcado de foto. Recusa
@@ -1454,8 +1498,17 @@ var CARROSSEL = (function () {
         reiniciarExpressoes();
         var dados = parse(json), avisos = [], trocadas = 0;
         cacheMidia = {};
+        if (!dados.slides || !dados.slides.length) {
+            throw erro("DADOS_INVALIDOS",
+                "Nenhum card chegou do painel p/ atualizar. Nada foi alterado.");
+        }
         var pasta = acharItem(dados.pasta);
-        var pastaCards = pasta ? acharNaPasta(pasta, "Cards e midias") : null;
+        if (!pasta) {
+            throw erro("NAO_ENCONTRADO",
+                "Nao encontrei a pasta do carrossel neste projeto. " +
+                "Crie o carrossel de novo antes de atualizar as midias.");
+        }
+        var pastaCards = acharNaPasta(pasta, "Cards e midias");
         app.beginUndoGroup("ORBE: Atualizar midias");
         try {
             for (var i = 0; i < dados.slides.length; i++) {
@@ -1538,8 +1591,18 @@ var CARROSSEL = (function () {
                 try { saida = item.outputModule(1); } catch (eRele) {}
             }
             if (!usouH264) semH264.push(comp.name);
-            var arquivoSaida = new File(pastaSaida.fsName + "/" + slug(comp.name) +
-                                        (usouH264 ? ".mp4" : ".mov"));
+            var baseSaida = slug(comp.name), extSaida = usouH264 ? ".mp4" : ".mov";
+            var arquivoSaida = new File(pastaSaida.fsName + "/" + baseSaida + extSaida);
+            var sufixoSaida = 2;
+            while (arquivoSaida.exists && sufixoSaida <= 999) {
+                arquivoSaida = new File(pastaSaida.fsName + "/" + baseSaida +
+                                        "-" + sufixoSaida + extSaida);
+                sufixoSaida++;
+            }
+            if (arquivoSaida.exists) {
+                arquivoSaida = new File(pastaSaida.fsName + "/" + baseSaida +
+                    "-" + new Date().getTime() + extSaida);
+            }
             saida.file = arquivoSaida;
             // Leitura de volta: o modulo relido tem de apontar pro arquivo.
             var conferida = false;
@@ -1581,6 +1644,13 @@ var CARROSSEL = (function () {
         if (!comp || !(comp instanceof CompItem)) {
             throw erro("SEM_COMP", "Crie o carrossel antes do preview.");
         }
+        if (permissaoEscrita() === false) {
+            throw erro("SEM_PERMISSAO_ESCRITA",
+                "O After Effects esta sem permissao para script gravar " +
+                "arquivo, entao o preview animado nao sai. Ligue em " +
+                "Preferencias > Scripting e Expressoes > Permitir que " +
+                "scripts gravem arquivos e acessem a rede.");
+        }
         if (typeof comp.saveFrameToPng !== "function") {
             throw erro("HOST_SEM_RECURSO", "Esta versao do After Effects nao tem saveFrameToPng (precisa AE 2022+ atualizado).");
         }
@@ -1590,13 +1660,17 @@ var CARROSSEL = (function () {
         var arquivos = [], i;
         var fatorAnterior = null;
         tentar(function () { fatorAnterior = comp.resolutionFactor; comp.resolutionFactor = [2, 2]; });
-        for (i = 0; i < frames; i++) {
-            var t = comp.duration * i / frames;
-            var arquivo = new File(pasta.fsName + "/frame-" + pad(i) + ".png");
-            comp.saveFrameToPng(t, arquivo);
-            arquivos.push(arquivo.fsName);
+        try {
+            for (i = 0; i < frames; i++) {
+                var t = comp.duration * i / frames;
+                var arquivo = new File(pasta.fsName + "/frame-" + pad(i) + ".png");
+                comp.saveFrameToPng(t, arquivo);
+                arquivos.push(arquivo.fsName);
+            }
+        } finally {
+            // Nunca deixar a comp do usuario em meia resolucao.
+            if (fatorAnterior) tentar(function () { comp.resolutionFactor = fatorAnterior; });
         }
-        if (fatorAnterior) tentar(function () { comp.resolutionFactor = fatorAnterior; });
         return stringify({ ok: true, pasta: pasta.fsName, arquivos: arquivos,
                            duracao: comp.duration, frames: frames,
                            message: "Renderizando " + frames + " frames do preview..." });

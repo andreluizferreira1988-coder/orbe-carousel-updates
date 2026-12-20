@@ -1,15 +1,15 @@
 {
-  "name": "Alpha 0.51",
-  "version": "0.51.0",
-  "notes": "ORBE Alpha 0.51: redesign moderno minimalista, previa do carrossel como heroi, barra Criar limpa, contraste AA. Headline opcional.",
+  "name": "Alpha 0.52",
+  "version": "0.52.0",
+  "notes": "ORBE Alpha 0.52: varredura completa de correcoes - atualizador preserva a variante instalada, trial monotonico, galeria e render reforcados. Headline opcional.",
   "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
   "sha256": {
-    "CSXS/manifest.xml": "225626d9a106b1569a38354f35e63bbde67c55091bd7ba3c07845d4b2d20cb94",
-    "client/index.html": "99c3b23d04a77fa6f806860dd8e6c3ea83a1c51b86178cf85a05ec9963b1a447",
+    "CSXS/manifest.xml": "46c01a3996e5aa8841c1db90d189b5a50f999c37c0afc78c93b42802b61ea7cf",
+    "client/index.html": "81d4a1868ae64c21e12c22bd34d1ae35190593662bcf86e84c8fe9c9e8f4f3a4",
     "client/CSInterface.js": "5654cb2f001cefc1191fb7fe4e9765737be0a8b85a0f5ef8e43018a0e296df14",
-    "client/domain.js": "336d77f636ea37f38c542cbacf7b2791f6d91860d28420475fbe475f3b63d2d3",
-    "client/main.js": "c2824f8cfc5eab3e89f5bf457d8c1f9fba55c5f99ec27d2252b793a49703ce62",
-    "client/style.css": "7a5085c7975f3aa121d74902dc65a44e79b62bc4d490c6976cfb248d42d4594e",
-    "host/hostscript.jsx": "dede90938310e325903bf94648a86497c7f21ed35cebf6e0f7afac8e407bfc2f"
+    "client/domain.js": "2f7d025ff9a71b620998a58ee17a48e4e38f01b1946fcc87ba8d7fc8db1ee86b",
+    "client/main.js": "3bbbb1fa106c7d1ec5f5d839eae301b9d6164b3c5bb28574295d8c304f86c0c5",
+    "client/style.css": "7682c82716a8c60219642874502ddffdb00f4c8d6af8fc7b01d794e9be1ffa03",
+    "host/hostscript.jsx": "e02c27839ba788aa352f5dc3746b26eca53af4979cef7f3948fc721db51ff04e"
   }
 }

@@ -10,7 +10,7 @@
   <div class="logo" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="header-text">
     <h1>ORBE <span>Carousel Studio</span></h1>
-    <p>After Effects · Alpha 0.51 · nome provisório</p>
+    <p>After Effects · Alpha 0.52 · nome provisório</p>
   </div>
   <div class="header-pills">
     <span id="hostStatus" class="pill">…</span>
@@ -88,6 +88,12 @@
       <option value="caminho">Caminho — cards seguindo uma curva</option>
       <option value="grade">Grade — fotos em grid animado</option>
       <option value="slides">Slides animados separados (Instagram)</option>
+      <option value="graderadial">Grade Radial — grade em anel</option>
+      <option value="grademorph">Grade Morph — grade que se transforma</option>
+      <option value="gradeesfera">Grade Esfera — grade em esfera</option>
+      <option value="screenwall">Screen Wall — parede de telas</option>
+      <option value="sequenciador">Sequenciador — um card por vez</option>
+      <option value="textcarousel">Carrossel de Texto — palavras em anel</option>
     </select>
   </label>
   <label class="fld"><span>Itens do carrossel</span>
@@ -314,7 +320,7 @@
   </div>
   <div class="row pv-controls">
     <button id="btnPvPlay" class="ghost" type="button" disabled>Pausar</button>
-    <input id="pvScrub" type="range" min="0" max="23" step="1" value="0"  disabled>
+    <input id="pvScrub" type="range" min="0" max="23" step="1" value="0" aria-label="Posicao no preview animado" disabled>
     <span id="pvTempo" class="muted"></span>
   </div>
 </section>
@@ -358,8 +364,8 @@
   <p class="hint">Achou um problema ou teve uma ideia? Manda daqui. Vai com a versão do ORBE e o programa que você está usando, pra gente corrigir rápido.</p>
   <label class="fld"><span>Tipo</span>
     <select id="corrTipo">
-      <option value="problema">🐞 Reportar problema</option>
-      <option value="sugestao">💡 Enviar sugestão</option>
+      <option value="problema">Reportar problema</option>
+      <option value="sugestao">Enviar sugestão</option>
     </select>
   </label>
   <label class="fld"><span>O que aconteceu / sua ideia</span>

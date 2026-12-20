@@ -1,8 +1,32 @@
 "use strict";
 var cs = new CSInterface();
 // Variantes do pack: "oficial" | "teste" | "betatester" (trial de 90 dias).
-// A variante e trocada no empacotamento, junto do bundle/titulo no manifest.
-var VARIANTE = "oficial";
+// A variante empacotada e trocada no empacotamento, junto do bundle/titulo
+// no manifest. Mas ela NAO e a unica fonte: atualizador antigo (<=0.51)
+// gravava os arquivos oficiais por cima de qualquer variante. Por isso a
+// variante efetiva e detectada da instalacao (pasta da extensao, que o
+// atualizador nao renomeia, e bundle no manifest): mesmo com main.js/
+// manifest oficiais gravados por cima, TESTE/BETATESTER continuam sendo
+// eles mesmos ao reabrir, com trial e storage proprios.
+var VARIANTE_EMPACOTADA = "oficial";
+function detectarVariante() {
+  try {
+    var ext = "";
+    try { ext = String(cs.getSystemPath(SystemPath.EXTENSION) || ""); } catch (eP) {}
+    var pasta = ext.replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop() || "";
+    if (/\.betatester$/i.test(pasta) || /betatester$/i.test(pasta)) return "betatester";
+    if (/\.teste$/i.test(pasta) || /teste$/i.test(pasta)) return "teste";
+    var fs = (typeof nodeRequire === "function") ? nodeRequire("fs") : null;
+    var path = (typeof nodeRequire === "function") ? nodeRequire("path") : null;
+    if (fs && path && ext) {
+      var manifest = fs.readFileSync(path.join(ext, "CSXS", "manifest.xml"), "utf8");
+      var m = manifest.match(/ExtensionBundleId="com\.andreferreira\.carrosselae(\.teste|\.betatester)?"/);
+      if (m) return m[1] ? m[1].slice(1) : "oficial";
+    }
+  } catch (e) {}
+  return VARIANTE_EMPACOTADA;
+}
+var VARIANTE = detectarVariante();
 // PENDENCIA: link de contato ainda nao passado pelo Andre. Placeholder
 // configuravel: preencher aqui (so link/botao, nunca numero) antes de
 // distribuir a variante betatester.
@@ -52,11 +76,30 @@ function abrirLinkExterno(url, rotulo) {
   return false;
 }
 var TRIAL_KEY = "orbeTrialInicio." + VARIANTE;
+var TRIAL_VISTO_KEY = "orbeTrialVisto." + VARIANTE;
 var LOG_KEY = "orbeLog." + VARIANTE;
 var PRESETS_KEY = "orbePresets." + VARIANTE;
 var ONBOARDING_KEY = "orbeOnboarding." + VARIANTE + ".v1";
 var MODO_LEVE_KEY = "orbeModoLeve." + VARIANTE;
 var CANAL_BETA_KEY = "orbeCanalBeta." + VARIANTE;
+// Storage proprio por variante (regra do pack): sessao, token, erro,
+// pendencia de update e marca visual nao vazam entre OFICIAL/TESTE/
+// BETATESTER que convivem no mesmo PC. Leitura cai na chave antiga sem
+// sufixo (instalacao anterior a 0.52) e a proxima gravacao migra.
+var SESSAO_KEY = "carrosselAE." + VARIANTE;
+var TOKEN_KEY = "carrossel_gh_token." + VARIANTE;
+var ERRO_KEY = "orbe_ultimo_erro." + VARIANTE;
+var PENDING_KEY = "carrossel_pending_update." + VARIANTE;
+var VISUAL_KEY = "orbe_visual_v5." + VARIANTE;
+function lerStorage(chave, chaveAntiga) {
+  try {
+    var v = localStorage.getItem(chave);
+    if ((v === null || v === "") && chaveAntiga) {
+      v = localStorage.getItem(chaveAntiga);
+    }
+    return v;
+  } catch (e) { return null; }
+}
 // Camada de dominio pura (domain.js): regras sem DOM/host, preparacao UXP.
 var DOM = (typeof ORBE_DOMAIN !== "undefined") ? ORBE_DOMAIN : null;
 var modoLeve = false;
@@ -82,10 +125,28 @@ function registrar(evento, detalhe) {
 function trialExpirado() {
   if (VARIANTE !== "betatester") return false;
   try {
-    var inicio = Number(localStorage.getItem(TRIAL_KEY) || 0);
-    if (!inicio) { localStorage.setItem(TRIAL_KEY, String(Date.now())); return false; }
-    return Date.now() - inicio > TRIAL_DIAS * 24 * 60 * 60 * 1000;
-  } catch (e) { return false; }
+    var bruto = localStorage.getItem(TRIAL_KEY);
+    var agora = Date.now();
+    // Relogio voltado nao ganha tempo: o maior instante ja visto e o piso.
+    var visto = Number(localStorage.getItem(TRIAL_VISTO_KEY) || 0);
+    if (isFinite(visto) && visto > agora) agora = visto;
+    try { localStorage.setItem(TRIAL_VISTO_KEY, String(agora)); } catch (eV) {}
+    if (bruto === null || bruto === "") {
+      localStorage.setItem(TRIAL_KEY, String(agora));
+      return false;
+    }
+    var inicio = Number(bruto);
+    // Dado corrompido ou inicio muito no futuro (relogio adiantado na
+    // instalacao e depois corrigido) nao reinicia o trial: bloqueia e o
+    // botao de contato resolve. Tolerancia de 1 dia p/ fuso/relogio.
+    if (!isFinite(inicio) || inicio <= 0 ||
+        inicio > agora + 24 * 60 * 60 * 1000) return true;
+    return agora - inicio > TRIAL_DIAS * 24 * 60 * 60 * 1000;
+  } catch (e) {
+    // Sem storage nao da p/ provar o prazo: BETATESTER fecha (fail-closed)
+    // em vez de virar oficial gratis. Oficial/teste nem chegam aqui.
+    return true;
+  }
 }
 function aplicarTrial() {
   var expirado = trialExpirado();
@@ -148,8 +209,8 @@ function avisarAplicacao(r, origem) {
 }
 function status(msg, tipo, codigo) {
   if (tipo === "erro") {
-    ultimoCodigoErro = codigo || ultimoCodigoErro || "HOST_ERRO";
-    try { localStorage.setItem("orbe_ultimo_erro",
+    ultimoCodigoErro = codigo || "HOST_ERRO";
+    try { localStorage.setItem(ERRO_KEY,
       new Date().toISOString() + " [" + ultimoCodigoErro + "] " +
       DOM.sanitizarDiagnostico(msg)); } catch (e) {}
     registrar("erro", "[" + ultimoCodigoErro + "] " + String(msg).slice(0, 200));
@@ -172,7 +233,7 @@ function hostInfo() {
 function montarDiagnostico() {
   var h = hostInfo();
   var ultimoErro = "";
-  try { ultimoErro = localStorage.getItem("orbe_ultimo_erro") || ""; } catch (e) {}
+  try { ultimoErro = lerStorage(ERRO_KEY, "orbe_ultimo_erro") || ""; } catch (e) {}
   var logSalvo = [];
   try { logSalvo = JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); } catch (e2) {}
   var linhas = [
@@ -252,8 +313,13 @@ function renderSlides() {
 }
 function coletar() {
   var fmt = $("formato").value.split("x");
+  var largura = parseInt(fmt[0], 10), altura = parseInt(fmt[1], 10);
+  if (!(largura >= 64 && largura <= 7680)) largura = 1080;
+  if (!(altura >= 64 && altura <= 7680)) altura = 1350;
+  var duracao = parseFloat($("duracao").value);
+  if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var cfg = {
-    versao: "0.51.0",
+    versao: "0.52.0",
     modoLeve: !!modoLeve,
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
@@ -270,8 +336,8 @@ function coletar() {
       fimPct: parseFloat($("fimPct").value)
     },
     espacamento: parseFloat($("espacamento").value) / 100,
-    largura: parseInt(fmt[0], 10), altura: parseInt(fmt[1], 10),
-    duracao: parseFloat($("duracao").value),
+    largura: largura, altura: altura,
+    duracao: duracao,
     animacao: $("animacao").value,
     giro: parseFloat($("giro").value),
     cardAspecto: parseFloat($("cardFormato").value),
@@ -307,7 +373,12 @@ function coletar() {
         }
         return arr;
       }
-      return slides.filter(function (s) { return s.headline.trim() || s.imagem.trim(); });
+      // Headline opcional: card so com kicker/apoio/tag (sem headline e
+      // sem midia) tambem e card e nao pode sumir na coleta.
+      return slides.filter(function (s) {
+        return s.headline.trim() || s.imagem.trim() || s.kicker.trim() ||
+               s.sub.trim() || s.tag.trim();
+      });
     })()
   };
   cfg.operacaoId = DOM.operacaoId(cfg);
@@ -356,7 +427,7 @@ function configAtual() {
   return cfg;
 }
 function salvar() {
-  try { localStorage.setItem("carrosselAE", JSON.stringify(configAtual())); }
+  try { localStorage.setItem(SESSAO_KEY, JSON.stringify(configAtual())); }
   catch (e) {}
 }
 var salvarDebounced = debounce(salvar, 250);
@@ -425,7 +496,7 @@ function aplicarConfig(cfg, preservarMidias) {
 }
 function restaurar() {
   try {
-    var d = JSON.parse(localStorage.getItem("carrosselAE") || "null");
+    var d = JSON.parse(lerStorage(SESSAO_KEY, "carrosselAE") || "null");
     if (!d) return false;
     // Formato antigo (0.48 e antes) nao tinha todos os campos: aplicarConfig
     // so mexe no que existe, entao a sessao antiga continua abrindo.
@@ -870,6 +941,10 @@ function montarGaleria() {
     var item = ev.target.closest(".gal-item");
     if (!item) return;
     $("modo").value = item.dataset.modo;
+    if ($("modo").value !== item.dataset.modo) {
+      status("Este modo nao esta disponivel nesta versao do painel.", "erro");
+      return;
+    }
     sincronizarGaleria(); salvar(); desenharStageEstatico();
     status("Modo " + item.querySelector("span").textContent + " no Stage. Clique em criar quando gostar.");
   });
@@ -903,7 +978,7 @@ function iniciarPollingSelecao() {
       if (out.total >= 2) {
         status(out.total + " camadas selecionadas — Stage atualizado com essa quantidade.");
       }
-    });
+    }, 12000);
   }, 2500);
 }
 function desenharStage(agora) {
@@ -924,7 +999,7 @@ function desenharStage(agora) {
 function loopStage(agora) {
   if (modoLeve) { stage.rafId = null; return; } // sem rAF girando a toa
   stage.rafId = requestAnimationFrame(loopStage);
-  if (document.hidden || !stage.tocando) return;
+  if (document.hidden || !stage.tocando || abaAtual !== "criar") return;
   if (stage.t0 === null) stage.t0 = agora;
   var desenho = desenharStage(agora);
   if (agora - stage.ultimoMini > 120) { // miniaturas a ~8fps
@@ -966,8 +1041,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.51.0";
-var CA_DISPLAY = "Alpha 0.51";
+var CA_VERSION = "0.52.0";
+var CA_DISPLAY = "Alpha 0.52";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/CSInterface.js",
                    "client/domain.js", "client/main.js", "client/style.css",
@@ -1000,7 +1075,7 @@ function renderChangelog(notasCanal, versaoCanal) {
 }
 function caNewer(a, b) { return DOM.versaoMaior(a, b); }
 function caToken() {
-  try { return localStorage.getItem("carrossel_gh_token") || ""; } catch (e) { return ""; }
+  return lerStorage(TOKEN_KEY, "carrossel_gh_token") || "";
 }
 function caFetch(url, ms) {
   // Repositorio PRIVADO: usa o token que so o dono cola no painel
@@ -1056,8 +1131,16 @@ function caSafeUrl(url) {
   return new RegExp("^https://raw\\.githubusercontent\\.com/" +
     CA_REPO.replace("/", "\\/") + "/").test(String(url || ""));
 }
+var caAtualizando = false;
 function caAutoUpdate(info) {
   var st = $("updateTopStatus");
+  if (caAtualizando) return; // clique duplo nao dispara duas trocas
+  if (!DOM.varianteCanalCompativel(info, VARIANTE)) {
+    registrar("update-erro", "canal de outra variante recusado (" + VARIANTE + ")");
+    st.textContent = "Atualizacao recusada: o canal serve outra variante do ORBE. " +
+      "Nada foi alterado; sua variante (" + VARIANTE + ") continua instalada.";
+    return;
+  }
   var fs = pvFs();
   if (!fs) { st.textContent = "Atualização automática precisa do Node do painel (reinstale a Alpha 0.5)."; return; }
   var base = "https://raw.githubusercontent.com/" + CA_REPO + "/main/painel/";
@@ -1066,6 +1149,13 @@ function caAutoUpdate(info) {
   try { extPath = cs.getSystemPath(SystemPath.EXTENSION); } catch (e) {}
   if (!extPath) { st.textContent = "Não achei a pasta do painel para atualizar."; return; }
   extPath = extPath.replace(/\\/g, "/");
+  caAtualizando = true;
+  var btnUpd = $("btnUpdateNow");
+  if (btnUpd) btnUpd.disabled = true;
+  function encerrar() {
+    caAtualizando = false;
+    if (btnUpd) btnUpd.disabled = false;
+  }
   st.textContent = "Baixando " + (info.name || info.version) + "…";
   var baixados = {};
   var fila = CA_ARQUIVOS.slice();
@@ -1081,6 +1171,7 @@ function caAutoUpdate(info) {
       st.textContent = "Baixando… " + (CA_ARQUIVOS.length - fila.length) + "/" + CA_ARQUIVOS.length;
       proximo();
     }).catch(function (e) {
+      encerrar();
       st.textContent = "Falhou o download (" + e.message + "). Nada foi alterado; tente de novo.";
     });
   }
@@ -1089,6 +1180,7 @@ function caAutoUpdate(info) {
     if (baixados["client/main.js"].indexOf("CARROSSEL") < 0 ||
         baixados["host/hostscript.jsx"].indexOf("CARROSSEL_criar") < 0 ||
         baixados["CSXS/manifest.xml"].indexOf("com.andreferreira.carrosselae") < 0) {
+      encerrar();
       st.textContent = "Arquivos baixados nao conferem. Nada foi alterado.";
       return;
     }
@@ -1097,19 +1189,36 @@ function caAutoUpdate(info) {
     var erroHash = caHashConfere(info, baixados);
     if (erroHash) {
       registrar("update-erro", "integridade: " + erroHash);
+      encerrar();
       st.textContent = "Atualizacao recusada: conferencia de integridade falhou (" +
         erroHash + "). Nada foi alterado.";
       return;
     }
+    // FURO CORRIGIDO (0.52): o canal serve painel/ da variante oficial.
+    // O hash acima conferiu os bytes baixados; agora a identidade da
+    // variante INSTALADA e reaplicada (VARIANTE, bundle/menu, rotulo)
+    // antes de gravar, senao TESTE/BETATESTER virariam oficial e o
+    // trial de 90 dias cairia. Sem marcador, recusa sem tocar em nada.
+    // A leitura de volta abaixo confere os bytes ja preservados.
+    var preservado = DOM.preservarVariante(baixados, VARIANTE);
+    if (!preservado.ok) {
+      registrar("update-erro", "variante nao preservada: " + preservado.code);
+      encerrar();
+      st.textContent = "Atualizacao recusada: nao confirmei a variante (" +
+        VARIANTE + ") nos arquivos baixados. Nada foi alterado.";
+      return;
+    }
+    baixados = preservado.arquivos;
     var os = nodeRequire("os"), path = nodeRequire("path");
-    if (!os || !path) { st.textContent = "Atualizacao automatica indisponivel neste painel."; return; }
+    if (!os || !path) { encerrar(); st.textContent = "Atualizacao automatica indisponivel neste painel."; return; }
     var carimbo = String(Date.now());
     // Staging e backup FORA das pastas CEP/extensions: copia dentro de
     // extensions continua sendo plugin carregavel pelo host.
-    var staging = path.join(os.tmpdir(), "orbe-update-" + carimbo);
+    var staging = path.join(os.tmpdir(), "orbe-update-" + VARIANTE + "-" + carimbo);
+    // Backup proprio da variante: desinstalar uma nao apaga o da outra.
     var baseBackup = process.env.LOCALAPPDATA
-      ? path.join(process.env.LOCALAPPDATA, "ORBE", "backups")
-      : path.join(os.homedir(), ".orbe", "backups");
+      ? path.join(process.env.LOCALAPPDATA, "ORBE", "backups-" + VARIANTE)
+      : path.join(os.homedir(), ".orbe", "backups-" + VARIANTE);
     var backup = path.join(baseBackup, carimbo);
     // %TEMP%/backup validados: staging tem de estar sob o tmp do sistema e
     // nenhum dos dois pode cair dentro de CEP/extensions.
@@ -1117,6 +1226,7 @@ function caAutoUpdate(info) {
     if (path.resolve(staging).indexOf(tmpReal + path.sep) !== 0 ||
         !caForaDeExtensions(staging) || !caForaDeExtensions(backup)) {
       registrar("update-erro", "staging/backup fora do lugar seguro");
+      encerrar();
       st.textContent = "Atualizacao recusada: pasta temporaria/backup insegura. Nada foi alterado.";
       return;
     }
@@ -1175,8 +1285,9 @@ function caAutoUpdate(info) {
         });
         throw eTroca;
       }
-      try { localStorage.setItem("carrossel_pending_update", info.version); } catch (eP) {}
-      registrar("update", "instalada " + info.version + " sha256 ok, backup fora de extensions");
+      try { localStorage.setItem(PENDING_KEY, info.version); } catch (eP) {}
+      registrar("update", "instalada " + info.version + " variante " + VARIANTE +
+                " preservada, sha256 ok, backup fora de extensions");
       st.textContent = "atualização concluída — reinicie";
       status("atualização concluída — reinicie", "ok");
     } catch (e) {
@@ -1185,6 +1296,7 @@ function caAutoUpdate(info) {
         "). A versao anterior foi mantida/restaurada.";
     }
     limparStaging();
+    encerrar();
   }
   proximo();
 }
@@ -1196,13 +1308,19 @@ function caCheckUpdate(manual) {
     })
     .then(function (info) {
       var pend = null;
-      try { pend = localStorage.getItem("carrossel_pending_update"); } catch (e) {}
+      try { pend = lerStorage(PENDING_KEY, "carrossel_pending_update"); } catch (e) {}
       if (pend && !caNewer(pend, CA_VERSION)) {
-        try { localStorage.removeItem("carrossel_pending_update"); } catch (e2) {}
+        try { localStorage.removeItem(PENDING_KEY); localStorage.removeItem("carrossel_pending_update"); } catch (e2) {}
         pend = null;
         if (!manual) status("ORBE atualizado para a " + CA_DISPLAY + ".", "ok");
       }
-      if (info && info.version && caNewer(info.version, CA_VERSION)) {
+      if (info && info.version && caNewer(info.version, CA_VERSION) &&
+          !DOM.varianteCanalCompativel(info, VARIANTE)) {
+        registrar("update-erro", "canal de outra variante nao oferecido (" + VARIANTE + ")");
+        if (manual) status("A versao do canal e de outra variante do ORBE; " +
+          "sua variante (" + VARIANTE + ") nao foi alterada.", "erro",
+          "UPDATE_VARIANTE_DIVERGENTE");
+      } else if (info && info.version && caNewer(info.version, CA_VERSION)) {
         $("updateTopTitle").textContent = "ORBE " +
           (info.name || ("v" + info.version)) + " disponível — você está na " + CA_DISPLAY;
         $("updateTopNotes").textContent = info.notes || "";
@@ -1239,7 +1357,9 @@ function caCheckUpdate(manual) {
 }
 
 
+var abaAtual = "criar";
 function mostrarAba(nome) {
+  abaAtual = nome;
   Array.prototype.forEach.call(document.querySelectorAll("#abas button"), function (b) {
     b.className = b.dataset.aba === nome ? "ativa" : "";
     if (b.setAttribute) b.setAttribute("aria-selected", b.dataset.aba === nome ? "true" : "false");
@@ -1257,10 +1377,12 @@ function hostAtual() {
 // Premiere: o After Effects cria o carrossel num .aep e o Premiere importa
 // a comp via Dynamic Link (editavel, sem renderizar).
 function criarViaDynamicLink(cfg) {
-  var fs, cp, os, path;
-  try {
-    fs = require("fs"); cp = require("child_process"); os = require("os"); path = require("path");
-  } catch (e) { status("Node indisponivel no painel do Premiere.", "erro"); return; }
+  var fs = nodeRequire("fs"), cp = nodeRequire("child_process"),
+      os = nodeRequire("os"), path = nodeRequire("path");
+  if (!fs || !cp || !os || !path) {
+    status("Node indisponivel no painel do Premiere.", "erro", "HOST_INDISPONIVEL");
+    return;
+  }
   var aeExe = null, base = "C:\\Program Files\\Adobe";
   try {
     fs.readdirSync(base).filter(function (d) { return d.indexOf("Adobe After Effects") === 0; })
@@ -1277,7 +1399,10 @@ function criarViaDynamicLink(cfg) {
   var jsx = path.join(pastaTmp, "orbe-" + carimbo + ".jsx");
   var hostPath = path.join(cs.getSystemPath(SystemPath.EXTENSION), "host", "hostscript.jsx")
     .replace(/\\/g, "\\\\");
-  var script = "app.newProject();\n" +
+  // beginSuppressDialogs: sem dialogo modal travando o AfterFX -r (ex.:
+  // pergunta de salvar projeto aberto). O log sai mesmo se criar falhar.
+  var script = "app.beginSuppressDialogs();\n" +
+    "try { app.newProject(); } catch (eNovo) {}\n" +
     "$.evalFile(File(\"" + hostPath + "\"));\n" +
     "var r = CARROSSEL_criar(" + JSON.stringify(JSON.stringify(cfg)) + ");\n" +
     "var f = File(\"" + aep.replace(/\\/g, "\\\\") + "\");\n" +
@@ -1287,6 +1412,9 @@ function criarViaDynamicLink(cfg) {
   fs.writeFileSync(jsx, script, "utf8");
   status("After Effects criando o carrossel p/ Dynamic Link (pode levar um minuto)...");
   var proc = cp.spawn(aeExe, ["-noui", "-r", jsx], { detached: false });
+  if (proc && proc.on) proc.on("error", function () {
+    registrar("dynamic-link", "spawn do AfterFX falhou");
+  });
   var tentativas = 0;
   var timer = setInterval(function () {
     tentativas++;
@@ -1328,7 +1456,7 @@ function enviarCorrecao() {
     corpo += "\n\nDiagnostico (autorizado pelo usuario):\n" + montarDiagnostico();
   }
   var token = "";
-  try { token = localStorage.getItem("carrossel_gh_token") || ""; } catch (e) {}
+  token = caToken();
   if (!token) {
     var area = document.createElement("textarea");
     area.value = titulo + "\n\n" + corpo;
@@ -1409,6 +1537,12 @@ function ligarEntradaMidia() {
   if (zona) {
     zona.addEventListener("dragover", function (ev) { ev.preventDefault(); marcar(zona, true); });
     zona.addEventListener("dragleave", function () { marcar(zona, false); });
+    zona.addEventListener("keydown", function (ev) {
+      if (ev.target === zona && (ev.key === "Enter" || ev.key === " ")) {
+        ev.preventDefault();
+        buscarMidias(0, true);
+      }
+    });
     zona.addEventListener("drop", function (ev) {
       ev.preventDefault(); marcar(zona, false);
       var r = aplicarMidias(arquivosDoDrop(ev), 0, true);
@@ -1484,8 +1618,8 @@ function init() {
     });
     sel.value = "apple-escuro";
     try {
-      if (!localStorage.getItem("orbe_visual_v5")) {
-        localStorage.setItem("orbe_visual_v5", "1");
+      if (!lerStorage(VISUAL_KEY, "orbe_visual_v5")) {
+        localStorage.setItem(VISUAL_KEY, "1");
         sel.value = "apple-escuro";
         if (slides.some(function (sl) { return /SEU PRODUTO|COMEÇA AQUI/i.test(sl.headline + sl.kicker); })) {
           slides = [1,2,3,4,5].map(function (i) { return novoSlide({ headline: "Foto " + i }); });
@@ -1570,6 +1704,11 @@ function init() {
       var campo = $("textoPalavras");
       var palavras = (campo ? campo.value : "").split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
       if (palavras.length < 3) { status("Escreve pelo menos 3 palavras, uma por linha.", "erro"); return; }
+      if (palavras.length > MAX_CARDS) {
+        status("Maximo de " + MAX_CARDS + " palavras (cards) nesta versao: " +
+               (palavras.length - MAX_CARDS) + " ficaram de fora.", "erro");
+        palavras = palavras.slice(0, MAX_CARDS);
+      }
       var p = coletar(); p.modo = "textcarousel"; p.fonteItens = "painel";
       p.slides = palavras.map(function (w) { return { headline: w, kicker: "", sub: "", tag: "", imagem: "" }; });
       status("Criando carrossel de texto…");
@@ -1633,7 +1772,7 @@ function init() {
   secaoInit("atualizacoes e diagnostico", function () {
     try { $("ghToken").value = caToken(); } catch (eT) {}
     ligar("ghToken", "change", function () {
-      try { localStorage.setItem("carrossel_gh_token", $("ghToken").value.trim()); } catch (eT2) {}
+      try { localStorage.setItem(TOKEN_KEY, $("ghToken").value.trim()); } catch (eT2) {}
       status($("ghToken").value.trim() ? "Acesso privado salvo neste computador." : "Acesso privado removido.");
     });
     ligar("btnGerarChave", "click", function () {

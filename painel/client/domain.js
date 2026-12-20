@@ -40,7 +40,19 @@
     NAO_ENCONTRADO: "Não encontrei o carrossel criado neste projeto. Ele pode já ter sido removido.",
     REMOVER_FALHOU: "Falhou ao remover o carrossel. Confira o projeto e tente de novo.",
     PRESET_INVALIDO: "Este preset não é válido. Confira o arquivo/texto importado e tente de novo.",
-    TRIAL_EXPIRADO: "Período de teste encerrado."
+    TRIAL_EXPIRADO: "Período de teste encerrado.",
+    EXPRESSAO_INVALIDA: "Uma expressão do carrossel quebrou e nada foi dado como pronto. Copie o diagnóstico e tente de novo.",
+    CAMADA_SEM_FONTE: "Camada selecionada sem foto/vídeo. Desmarque texto, forma, câmera, luz e nulo e tente de novo.",
+    SEM_PERMISSAO_ESCRITA: "O programa está sem permissão para script gravar arquivo. Ligue em Preferências > Scripting e Expressões e tente de novo.",
+    EXPORTAR_SEM_PERMISSAO: "Não consegui gravar na pasta escolhida. Confira se ela aceita gravação e tente de novo.",
+    EXPORTAR_VERIFICACAO_FALHOU: "A leitura de volta do arquivo exportado não conferiu; o original foi mantido.",
+    RENDER_VERIFICACAO_FALHOU: "Não confirmei o arquivo de saída na fila de render. Confira a fila antes de renderizar.",
+    CONTATO_NAO_CONFIGURADO: "Canal de contato ainda não configurado nesta versão.",
+    LINK_INVALIDO: "O link está inválido nesta versão.",
+    LINK_NAO_ABRIU: "Não consegui abrir o link no navegador. Tente de novo; se persistir, copie o diagnóstico.",
+    UPDATE_VARIANTE_DIVERGENTE: "A atualização do canal é de outra variante do ORBE e foi recusada sem alterar nada.",
+    MIDIA_SEM_DIMENSAO: "Uma mídia não tem imagem (áudio ou arquivo inválido) e não pode virar card. Troque por foto ou vídeo.",
+    UPDATE_SEM_MARCADOR_VARIANTE: "Não confirmei a variante nos arquivos baixados; atualização recusada sem alterar nada."
   };
   function mensagemErro(codigo) {
     return ERROS[codigo] || ERROS.HOST_ERRO;
@@ -198,9 +210,92 @@
   };
   function canalAtual(optInBeta) { return optInBeta ? "beta" : "estavel"; }
 
+  // Variantes do pack. O canal de atualizacao serve os arquivos do painel
+  // (hoje os da variante oficial em painel/); gravar esses bytes por cima
+  // de uma instalacao TESTE/BETATESTER converteria a variante e derrubaria
+  // o trial de 90 dias (furo corrigido na Alpha 0.52). Por isso o
+  // atualizador confere o hash dos bytes baixados e depois reaplica, de
+  // forma deterministica, a identidade da variante INSTALADA (VARIANTE no
+  // main.js, bundle/menu no manifest, rotulo no index.html) antes de
+  // gravar. Marcador ausente = recusa sem tocar na instalacao.
+  var VARIANTES = {
+    oficial: { sufixoBundle: "", rotulo: "" },
+    teste: { sufixoBundle: ".teste", rotulo: " TESTE" },
+    betatester: { sufixoBundle: ".betatester", rotulo: " BETATESTER" }
+  };
+  function varianteValida(v) {
+    return Object.prototype.hasOwnProperty.call(VARIANTES, String(v || ""));
+  }
+  // Se o version.json declarar a variante que serve e ela nao for a
+  // instalada, o canal esta servindo a variante errada: recusar, nunca
+  // converter. Sem declaracao, vale a preservacao local abaixo.
+  function varianteCanalCompativel(info, varianteInstalada) {
+    if (!info || typeof info !== "object") return true;
+    var declarada = info.variante || info.variant || "";
+    if (!declarada) return true;
+    return String(declarada).toLowerCase() === String(varianteInstalada || "");
+  }
+  function preservarVariante(arquivos, varianteInstalada) {
+    var v = String(varianteInstalada || "");
+    if (!varianteValida(v) || !arquivos) {
+      return { ok: false, code: "UPDATE_SEM_MARCADOR_VARIANTE",
+               message: ERROS.UPDATE_SEM_MARCADOR_VARIANTE };
+    }
+    var meta = VARIANTES[v];
+    var saida = {};
+    Object.keys(arquivos).forEach(function (rel) { saida[rel] = arquivos[rel]; });
+    var main = String(saida["client/main.js"] || "");
+    // Marcador atual: VARIANTE_EMPACOTADA (0.52+). O antigo (<=0.51,
+    // var VARIANTE) tambem e aceito p/ canal servindo arquivo velho.
+    var marcadorMain = /var VARIANTE(?:_EMPACOTADA)? = "(oficial|teste|betatester)";/g;
+    var achadosMain = main.match(marcadorMain) || [];
+    if (achadosMain.length !== 1) {
+      return { ok: false, code: "UPDATE_SEM_MARCADOR_VARIANTE",
+               message: ERROS.UPDATE_SEM_MARCADOR_VARIANTE };
+    }
+    saida["client/main.js"] = main.replace(marcadorMain, function (trecho) {
+      return trecho.indexOf("_EMPACOTADA") >= 0
+        ? 'var VARIANTE_EMPACOTADA = "' + v + '";'
+        : 'var VARIANTE = "' + v + '";';
+    });
+    var manifest = String(saida["CSXS/manifest.xml"] || "");
+    var bundle = "com.andreferreira.carrosselae" + meta.sufixoBundle;
+    var manifestNovo = manifest
+      .replace(/com\.andreferreira\.carrosselae(?:\.teste|\.betatester)?\.panel/g,
+               bundle + ".panel")
+      .replace(/ExtensionBundleId="com\.andreferreira\.carrosselae(?:\.teste|\.betatester)?"/g,
+               'ExtensionBundleId="' + bundle + '"')
+      .replace(/<Menu>ORBE — Carousel Studio(?: TESTE| BETATESTER)?<\/Menu>/g,
+               "<Menu>ORBE — Carousel Studio" + meta.rotulo + "</Menu>")
+      .replace(/ExtensionBundleName="ORBE Carousel Studio(?: TESTE| BETATESTER)?"/g,
+               'ExtensionBundleName="ORBE Carousel Studio' + meta.rotulo + '"');
+    if (manifestNovo.indexOf('ExtensionBundleId="' + bundle + '"') < 0 ||
+        manifestNovo.indexOf(bundle + ".panel") < 0 ||
+        /\.(teste|betatester)(\.panel|")/.test(
+          manifestNovo.replace(new RegExp(bundle.replace(/\./g, "\\."), "g"), ""))) {
+      return { ok: false, code: "UPDATE_SEM_MARCADOR_VARIANTE",
+               message: ERROS.UPDATE_SEM_MARCADOR_VARIANTE };
+    }
+    saida["CSXS/manifest.xml"] = manifestNovo;
+    // Rotulo no cabecalho do painel: melhor esforco (identidade de verdade
+    // e VARIANTE + bundle acima); se o padrao mudar, nao barra a update.
+    if (typeof saida["client/index.html"] === "string") {
+      saida["client/index.html"] = saida["client/index.html"].replace(
+        /(Alpha [\d.]+)(?: TESTE| BETATESTER)?( · nome provisório)/,
+        "$1" + meta.rotulo + "$2");
+    }
+    return { ok: true, arquivos: saida, variante: v };
+  }
+
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.52", notas: [
+      "Atualização preserva a variante instalada (TESTE/BETATESTER não viram oficial; trial de 90 dias intacto).",
+      "Modos da galeria que faltavam no seletor voltaram a funcionar (Grade Radial/Morph/Esfera, Screen Wall, Sequenciador, Carrossel de Texto).",
+      "Trial resiste a relógio voltado e a dado corrompido; sessões e backups separados por variante.",
+      "Preflight de dados no host, render sem sobrescrever arquivo e preview sem travar a resolução da comp."
+    ] },
     { versao: "Alpha 0.51", notas: [
       "Redesign visual completo: painel minimalista, prévia do carrossel como peça central.",
       "Zona de arrastar fotos/vídeos mais clara, miniaturas maiores e barra de criar limpa.",
@@ -287,6 +382,7 @@
   // aspas (comp/clipe/camada) de qualquer texto que va para o relatorio.
   function sanitizarDiagnostico(texto) {
     return String(texto == null ? "" : texto)
+      .replace(/\b(?:github_pat_|ghp_|gho_|ghu_|ghs_|ghr_)[A-Za-z0-9_]+/g, "[chave]")
       .replace(/[A-Za-z]:\\[^\s"']+/g, "[caminho]")
       .replace(/\/(?:Users|home|Volumes|tmp|var)\/[^\s"']+/g, "[caminho]")
       .replace(/'[^']{2,80}'/g, "'[nome]'")
@@ -323,6 +419,9 @@
     novoSlide: novoSlide, aplicarMidias: aplicarMidias, reordenar: reordenar,
     canonico: canonico, operacaoId: operacaoId, versaoMaior: versaoMaior,
     CANAIS: CANAIS, canalAtual: canalAtual, CHANGELOG: CHANGELOG,
+    VARIANTES: VARIANTES, varianteValida: varianteValida,
+    varianteCanalCompativel: varianteCanalCompativel,
+    preservarVariante: preservarVariante,
     MODOS: MODOS, montarPreset: montarPreset, validarPreset: validarPreset,
     sanitizarDiagnostico: sanitizarDiagnostico, criarCache: criarCache
   };

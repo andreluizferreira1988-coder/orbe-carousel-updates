@@ -1,4 +1,4 @@
-/* ORBE — Carousel Studio · Alpha 0.51
+/* ORBE — Carousel Studio · Alpha 0.52
    Redesign visual 2026-12-20: minimalista, prévia como herói.
    Identidade do pack (PixelFlow): grafite, degradê azul→violeta, Inter,
    trilho lateral, Apple escuro. Só apresentação: ids/classes do JS intactos. */
@@ -152,7 +152,7 @@ input[type=text],input[type=number],input[type=password],textarea,select{
 }
 select{padding-right:28px;text-overflow:ellipsis}
 textarea{resize:vertical;min-height:42px;line-height:1.5}
-input::placeholder,textarea::placeholder{color:#778196}
+input::placeholder,textarea::placeholder{color:#8b95a9}
 input:hover,textarea:hover,select:hover{border-color:var(--line-strong)}
 input:focus,textarea:focus,select:focus{
   border-color:var(--acc);background:#252b3a;box-shadow:var(--focus);
