@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Carrossel Animado AE Alpha 0.55 - painel CEP so para After Effects.
+<!-- Carrossel Animado AE Alpha 0.56 - painel CEP so para After Effects.
      Plugin SEPARADO do PixelFlow. Node ligado so p/ ler os PNGs do preview animado; sem rede. -->
-<ExtensionManifest Version="9.0" ExtensionBundleId="com.andreferreira.carrosselae" ExtensionBundleVersion="0.55.0"
+<ExtensionManifest Version="9.0" ExtensionBundleId="com.andreferreira.carrosselae" ExtensionBundleVersion="0.56.0"
                    ExtensionBundleName="PixelOrbit Carousel Studio" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.andreferreira.carrosselae.panel" Version="0.55.0" />
+    <Extension Id="com.andreferreira.carrosselae.panel" Version="0.56.0" />
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
