@@ -10,7 +10,7 @@
   <div class="logo" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="header-text">
     <h1>PixelOrbit <span>Carousel Studio</span></h1>
-    <p>After Effects · Alpha 0.57</p>
+    <p>After Effects · Alpha 0.61</p>
   </div>
   <div class="header-pills">
     <span id="hostStatus" class="pill">…</span>
@@ -48,7 +48,10 @@
 <div id="onboarding" class="onboarding" role="dialog" aria-modal="false" aria-labelledby="onbTitulo" aria-describedby="onbTexto" style="display:none">
   <div class="row between onb-topo">
     <p id="onbProgresso" class="onb-progresso" aria-live="polite">Passo 1 de 11</p>
-    <button id="btnOnbIdioma" class="ghost onb-idioma" type="button" aria-label="Ver o tour em inglês">EN</button>
+    <span class="row onb-topo-acoes">
+      <button id="btnOnbIdioma" class="ghost onb-idioma" type="button" aria-label="Ver o tour em inglês">EN</button>
+      <button id="btnOnbFechar" class="ghost onb-fechar" type="button" aria-label="Fechar tour">×</button>
+    </span>
   </div>
   <div class="onb-barra" aria-hidden="true"><span id="onbBarraFill"></span></div>
   <b id="onbTitulo" tabindex="-1">Bem-vindo ao PixelOrbit</b>
@@ -67,7 +70,7 @@
     <h2>Prévia <span class="muted">ao vivo, antes de criar</span></h2>
     <span class="row"><span class="checks"><label><input id="optModoLeve" type="checkbox"> Modo leve</label></span><button id="btnStagePlay" class="ghost" type="button" aria-label="Pausar ou tocar a prévia animada">Pausar</button></span>
   </div>
-  <canvas id="stage" width="640" height="520" role="img" aria-label="Prévia animada do carrossel"></canvas>
+  <canvas id="stage" width="560" height="330" role="img" aria-label="Prévia animada do carrossel"></canvas>
   <p class="hint" id="stageHint">Seus textos, cores e material animando aqui — nada muda no After Effects até você clicar em criar.</p>
   <div id="galeriaModos" class="galeria" aria-label="Modos do carrossel com prévia animada"></div>
 </section>
@@ -206,7 +209,7 @@
     <summary>Controles avançados (viram sliders no CONTROLE)</summary>
     <div class="grid3">
       <label class="fld"><span>Escala global %</span><input id="escalaGlobal" type="number" value="100" min="10" max="300"></label>
-      <label class="fld"><span>Escala do fundo %</span><input id="escalaFundo" type="number" value="90" min="10" max="150"></label>
+      <label class="fld"><span>Escala do fundo %</span><input id="escalaFundo" type="number" value="62" min="10" max="150"></label>
       <label class="fld"><span>Opacidade fundo %</span><input id="opacidadeFundo" type="number" value="35" min="0" max="100"></label>
     </div>
     <div class="grid3">
@@ -258,6 +261,7 @@
     <label><input id="optProgresso" type="checkbox" checked> Barra de progresso</label>
     <label><input id="optArrasta" type="checkbox" checked> “Arrasta →”</label>
     <label><input id="optLoop" type="checkbox" checked> Loop perfeito</label>
+    <label><input id="optFundoComp" type="checkbox"> Fundo da composição (desligado = transparente)</label>
     <label><input id="optVerso" type="checkbox" checked> Verso dos cards (cilindro/hexágono)</label>
   </div>
 </section>
@@ -326,7 +330,7 @@
   </div>
   <div class="row pv-controls">
     <button id="btnPvPlay" class="ghost" type="button" disabled>Pausar</button>
-    <input id="pvScrub" type="range" min="0" max="23" step="1" value="0" aria-label="Posicao no preview animado" disabled>
+    <input id="pvScrub" type="range" min="0" max="15" step="1" value="0" aria-label="Posicao no preview animado" disabled>
     <span id="pvTempo" class="muted"></span>
   </div>
 </section>

@@ -9,10 +9,33 @@ var cs = new CSInterface();
 // manifest oficiais gravados por cima, TESTE/BETATESTER continuam sendo
 // eles mesmos ao reabrir, com trial e storage proprios.
 var VARIANTE_EMPACOTADA = "oficial";
+/* Defesa: CSInterface antiga devolve URI crua; normaliza em todo uso FS. */
+/* getSystemPath do CEP devolve URI (file:///C:/...%20...), nao caminho
+   de sistema: a CSInterface oficial da Adobe normaliza com decodeURI +
+   strip do file:/// no Windows (file:// no Mac). A enxuta daqui devolvia
+   cru e todo uso em FS (ffmpeg, updater, manifest) mirava pasta
+   inexistente. Decode seguro: URI invalida nao derruba o painel.
+   Caminho ja normalizado (sem esquema file:) passa intacto, sem decode,
+   p/ nao corromper pasta com % literal no nome. */
+function normalizarCaminhoSistema(bruto) {
+    var caminho = String(bruto == null ? "" : bruto);
+    if (!/^file:/i.test(caminho)) return caminho;
+    caminho = caminho.replace(/^file:/i, "").replace(/\\/g, "/");
+    if (/^\/\/localhost(?=\/|$)/i.test(caminho))
+        caminho = caminho.replace(/^\/\/localhost/i, "");
+    else if (/^\/\/\//.test(caminho))
+        caminho = caminho.replace(/^\/+/, "/");
+    try { caminho = decodeURIComponent(caminho); }
+    catch (e) {
+        try { caminho = decodeURI(caminho); } catch (e2) { /* mantem cru */ }
+    }
+    caminho = caminho.replace(/^\/+([A-Za-z]:\/)/, "$1");
+    return caminho;
+}
 function detectarVariante() {
   try {
     var ext = "";
-    try { ext = String(cs.getSystemPath(SystemPath.EXTENSION) || ""); } catch (eP) {}
+    try { ext = normalizarCaminhoSistema(cs.getSystemPath(SystemPath.EXTENSION) || ""); } catch (eP) {}
     var pasta = ext.replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop() || "";
     if (/\.betatester$/i.test(pasta) || /betatester$/i.test(pasta)) return "betatester";
     if (/\.teste$/i.test(pasta) || /teste$/i.test(pasta)) return "teste";
@@ -79,8 +102,13 @@ var TRIAL_KEY = "orbeTrialInicio." + VARIANTE;
 var TRIAL_VISTO_KEY = "orbeTrialVisto." + VARIANTE;
 var LOG_KEY = "orbeLog." + VARIANTE;
 var PRESETS_KEY = "orbePresets." + VARIANTE;
-var ONBOARDING_KEY = "orbeOnboarding." + VARIANTE + ".v2";
-var ONBOARDING_V1_KEY = "orbeOnboarding." + VARIANTE + ".v1";
+// Geracao v3 (Alpha 0.61, onboarding restaurado): chave NOVA de
+// proposito. A v2 era marcada "existente" so por haver sessao/presets
+// salvos (migracao), entao quem ja usava nunca via o tour e a marca
+// ficava gravada como se tivesse visto. Na v3 so concluir/pular/X
+// DESTA geracao marca visto; sessao, presets e flags antigos
+// (v1/v2/"existente") nao escondem nem marcam nada.
+var ONBOARDING_KEY = "orbeOnboarding." + VARIANTE + ".v3";
 var ONBOARDING_IDIOMA_KEY = "orbeOnboardingIdioma." + VARIANTE;
 var MODO_LEVE_KEY = "orbeModoLeve." + VARIANTE;
 var CANAL_BETA_KEY = "orbeCanalBeta." + VARIANTE;
@@ -93,20 +121,8 @@ var TOKEN_KEY = "carrossel_gh_token." + VARIANTE;
 var ERRO_KEY = "orbe_ultimo_erro." + VARIANTE;
 var PENDING_KEY = "carrossel_pending_update." + VARIANTE;
 var VISUAL_KEY = "orbe_visual_v5." + VARIANTE;
-// Quem ja usava antes desta abertura (tour antigo visto, sessao ou
-// presets salvos) nao ve o tour novo ao atualizar. Capturado na carga,
-// antes do init salvar a sessao da abertura atual. Por variante: usar
-// o OFICIAL nao esconde o tour do TESTE/BETATESTER e vice-versa.
-var JA_USAVA_ORBE = (function () {
-  try {
-    if (localStorage.getItem(ONBOARDING_V1_KEY) === "1") return true;
-    if (localStorage.getItem(SESSAO_KEY) ||
-        localStorage.getItem("carrosselAE")) return true;
-    var presets = localStorage.getItem(PRESETS_KEY);
-    if (presets && presets !== "[]") return true;
-  } catch (e) {}
-  return false;
-})();
+// (Alpha 0.61) Sem inferencia de "ja usava": sessao/presets salvos nao
+// sao prova de tour visto e nao podem marcar o onboarding como visto.
 function lerStorage(chave, chaveAntiga) {
   try {
     var v = localStorage.getItem(chave);
@@ -337,7 +353,7 @@ function coletar() {
   var duracao = parseFloat($("duracao").value);
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var cfg = {
-    versao: "0.57.0",
+    versao: "0.61.0",
     modoLeve: !!modoLeve,
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
@@ -367,7 +383,9 @@ function coletar() {
       contador: $("optContador").checked, progresso: $("optProgresso").checked,
       arrasta: $("optArrasta").checked, loop: $("optLoop").checked, verso: $("optVerso").checked,
       nulls: $("optNulls").checked, alinharCentro: $("optAlinhar").checked,
-      textos: $("optTextos").checked, moldura: $("optMoldura").checked
+      fundoComp: !!($("optFundoComp") && $("optFundoComp").checked),
+      textos: $("optTextos").checked,
+    fundoComp: !!($("optFundoComp") && $("optFundoComp").checked), moldura: $("optMoldura").checked
     },
     premium: {
       ativo: $("optPremium").checked, material: $("material").value,
@@ -487,6 +505,7 @@ function aplicarConfig(cfg, preservarMidias) {
   setCheck("optArrasta", op.arrasta); setCheck("optLoop", op.loop);
   setCheck("optVerso", op.verso); setCheck("optNulls", op.nulls);
   setCheck("optAlinhar", op.alinharCentro); setCheck("optTextos", op.textos);
+  setCheck("optFundoComp", op.fundoComp);
   setCheck("optMoldura", op.moldura);
   var pr = cfg.premium || {};
   setCheck("optPremium", pr.ativo); setValor("material", pr.material);
@@ -671,6 +690,11 @@ function pvMostrar(i) {
   if (!pv.frames.length) return;
   pv.i = ((i % pv.frames.length) + pv.frames.length) % pv.frames.length;
   var img = $("pvAnimImg");
+  img.onerror = function () {
+    pvParar();
+    pvErro("Um frame do preview não abriu. Clique em Gerar preview de novo.",
+           "PREVIEW_FALHOU");
+  };
   img.src = pv.frames[pv.i];
   img.style.display = "block";
   $("pvAnimVazio").style.display = "none";
@@ -690,8 +714,37 @@ function pvTocar() {
   var passo = Math.max(40, pv.duracao * 1000 / pv.frames.length);
   pv.timer = setInterval(function () { pvMostrar(pv.i + 1); }, passo);
 }
+function pvFramePronto(fs, arquivo) {
+  try {
+    var st = fs.statSync(arquivo);
+    if (!st || st.size < 800) return false;
+    // PNG ainda sendo escrito existe mas esta truncado: so conta com o
+    // marcador final IEND nos ultimos bytes (saveFrameToPng e assincrono).
+    if (fs.openSync && fs.readSync && fs.closeSync) {
+      var fd = fs.openSync(arquivo, "r");
+      try {
+        var buf = Buffer.alloc(16);
+        var lidos = fs.readSync(fd, buf, 0, 16, Math.max(0, st.size - 16));
+        return buf.slice(0, lidos).toString("latin1").indexOf("IEND") >= 0;
+      } finally { try { fs.closeSync(fd); } catch (eF) {} }
+    }
+    return true;
+  } catch (e) { return false; }
+}
+function pvErro(msg, codigo) {
+  var vazio = $("pvAnimVazio");
+  if (vazio) { vazio.textContent = msg; vazio.style.display = "block"; }
+  var img = $("pvAnimImg");
+  if (img && !pv.frames.length) img.style.display = "none";
+  status(msg, "erro", codigo || "PREVIEW_FALHOU");
+}
 function gerarPreview(forcar) {
-  if (!ultimoResultado || !ultimoResultado.renderComps || !ultimoResultado.renderComps.length) return;
+  if (!ultimoResultado || !ultimoResultado.renderComps ||
+      !ultimoResultado.renderComps.length) {
+    pvErro("Crie o carrossel primeiro: o preview animado nasce da comp criada.",
+           "SEM_COMP");
+    return;
+  }
   var chavePv = (ultimoResultado.operacaoId || ultimoResultado.pasta || "") +
     "|" + ultimoResultado.renderComps[0];
   if (!forcar) {
@@ -707,36 +760,79 @@ function gerarPreview(forcar) {
     }
   }
   var fs = pvFs();
-  if (!fs) { status("Preview animado indisponível neste After Effects.", "erro"); return; }
+  if (!fs) {
+    pvErro("Preview animado indisponível: o painel não conseguiu ler os " +
+           "frames neste After Effects. O carrossel foi criado; confira na comp.",
+           "PREVIEW_FALHOU");
+    return;
+  }
   $("btnPreview").disabled = true;
   status("Renderizando frames do preview animado no After Effects…");
-  chamarHost("CARROSSEL_preview", { comp: ultimoResultado.renderComps[0], frames: 24 }, function (out) {
-    if (!out.ok) { $("btnPreview").disabled = false; status(out.message || "Falhou o preview.", "erro"); return; }
+  chamarHost("CARROSSEL_preview",
+    { comp: ultimoResultado.renderComps[0], frames: 16 }, function (out) {
+    if (!out.ok) {
+      $("btnPreview").disabled = false;
+      pvErro(out.message || "Falhou o preview animado.", out.code);
+      return;
+    }
     pv.duracao = out.duracao || 8;
-    var arquivos = out.arquivos || [], tentativas = 0;
+    var arquivos = out.arquivos || [];
+    if (!arquivos.length) {
+      $("btnPreview").disabled = false;
+      pvErro("O After Effects não devolveu frames do preview. " +
+             "Confira Preferências > Scripting e tente Gerar preview de novo.",
+             "PREVIEW_FALHOU");
+      return;
+    }
+    // Espera finita e leve: confere a cada 600ms, no maximo 60s, status
+    // so quando a contagem muda. Parcial aproveitavel (>=8) aparece com
+    // aviso; zero frames vira erro visivel. Nada mudo, nada infinito.
+    var tentativas = 0, ultimoContagem = -1, semProgresso = 0;
     var espera = setInterval(function () {
       tentativas++;
       var prontos = arquivos.filter(function (a) {
-        try { return fs.existsSync(a) && fs.statSync(a).size > 2000; } catch (e) { return false; }
+        return pvFramePronto(fs, a);
       });
-      status("Preview animado: " + prontos.length + "/" + arquivos.length + " frames…");
-      if (prontos.length === arquivos.length || tentativas > 120) {
-        clearInterval(espera);
-        $("btnPreview").disabled = false;
-        if (!prontos.length) { status("Os frames do preview não saíram. Confira se scripts podem escrever arquivos (Preferências > Scripting).", "erro"); return; }
+      if (prontos.length !== ultimoContagem) {
+        ultimoContagem = prontos.length;
+        semProgresso = 0;
+        status("Preview animado: " + prontos.length + "/" +
+               arquivos.length + " frames…");
+      } else semProgresso++;
+      var completo = prontos.length === arquivos.length;
+      var parcialUtil = prontos.length >= 8 && semProgresso >= 17;
+      if (!completo && !parcialUtil && tentativas <= 100) return;
+      clearInterval(espera);
+      $("btnPreview").disabled = false;
+      if (!prontos.length) {
+        pvErro("Os frames do preview não saíram em 60s. Confira se scripts " +
+               "podem escrever arquivos (Preferências > Scripting e " +
+               "Expressões) e clique em Gerar preview de novo.",
+               "PREVIEW_FALHOU");
+        return;
+      }
+      try {
         pv.frames = prontos.map(function (a) {
           return "data:image/png;base64," + fs.readFileSync(a).toString("base64");
         });
-        pvCache.set(chavePv, { frames: pv.frames, duracao: pv.duracao });
-        $("pvScrub").max = pv.frames.length - 1;
-        $("pvScrub").disabled = false;
-        $("btnPvPlay").disabled = false;
-        pvMostrar(0);
-        if (!modoLeve) pvTocar(); else pvParar();
-        status("Preview animado pronto (" + pv.frames.length + " frames reais da comp).", "ok");
+      } catch (eLeitura) {
+        pvErro("Não consegui ler os frames do preview. Clique em Gerar " +
+               "preview de novo.", "PREVIEW_FALHOU");
+        return;
       }
-    }, 500);
-  });
+      pvCache.set(chavePv, { frames: pv.frames, duracao: pv.duracao });
+      $("pvScrub").max = pv.frames.length - 1;
+      $("pvScrub").disabled = false;
+      $("btnPvPlay").disabled = false;
+      pvMostrar(0);
+      if (!modoLeve) pvTocar(); else pvParar();
+      status(completo
+        ? "Preview animado pronto (" + pv.frames.length + " frames reais da comp)."
+        : "Preview animado parcial (" + pv.frames.length + " de " +
+          arquivos.length + " frames). Gerar preview de novo completa.",
+        completo ? "ok" : "erro", completo ? undefined : "PREVIEW_FALHOU");
+    }, 600);
+  }, 60000);
 }
 
 // ---------- Stage: previa animada ao vivo no painel (estilo PixelFlow) ----------
@@ -751,7 +847,7 @@ var MODOS_GALERIA = [
   ["graderadial", "Grade Radial"], ["grademorph", "Grade Morph"], ["gradeesfera", "Grade Esfera"],
   ["screenwall", "Screen Wall"], ["sequenciador", "Sequenciador"], ["textcarousel", "Carrossel de Texto"]
 ];
-var stage = { tocando: true, t0: null, ultimoMini: 0, rafId: null };
+var stage = { tocando: true, t0: null, ultimoMini: 0, ultimoFrame: 0, rafId: null };
 var stageImgCache = DOM.criarCache(12);
 function hexRgb(h) {
   h = String(h || "#888888").replace("#", "");
@@ -792,17 +888,22 @@ function imgDoSlide(s) {
   } catch (e) { return null; }
 }
 var PASTEIS = [[255,214,224],[255,236,196],[214,240,214],[205,228,255],[230,220,255],[255,222,205],[205,245,240],[240,230,210]];
-function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY) {
+function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY, mini) {
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
   var squash = Math.max(0.25, Math.abs(Math.cos(rotY || 0)));
   ctx.scale(squash, 1);
-  ctx.globalAlpha = 0.45 + 0.55 * prof;
-  ctx.shadowColor = "rgba(0,0,0,0.18)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
+  ctx.globalAlpha = (0.45 + 0.55 * prof) * Math.max(0, Math.min(1, (Math.cos(rotY || 0) - 0.05) / 0.4));
+  /* shadowBlur e a parte cara do canvas: so no card da frente
+     (prof>0.9), nunca mini/reflexo/fundo; resto usa a elipse de
+     chao barata. Raio menor (12) = menos pixels borrados. */
+  if (!mini && prof > 0.9) {
+    ctx.shadowColor = "rgba(0,0,0,0.18)"; ctx.shadowBlur = 12; ctx.shadowOffsetY = 8;
+  }
   var img = imgDoSlide(s);
   ctx.fillStyle = img ? "#ffffff" : rgba(PASTEIS[i % PASTEIS.length], 1);
   rr(ctx, -w / 2, -h / 2, w, h, Math.min(28, w * 0.12)); ctx.fill();
-  ctx.shadowColor = "transparent";
+  ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
   ctx.save(); rr(ctx, -w / 2, -h / 2, w, h, Math.min(28, w * 0.12)); ctx.clip();
   if (img && img.complete && img.naturalWidth) {
     var esc = Math.max(w / img.naturalWidth, h / img.naturalHeight);
@@ -818,6 +919,14 @@ function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY) {
   ctx.restore();
 }
 function fundoStage(ctx, W, H, cfg, t) {
+  if (!cfg.fundoComp) { // transparente: xadrez igual ao AE
+    var q = 16;
+    for (var y = 0; y < H; y += q) for (var x = 0; x < W; x += q) {
+      ctx.fillStyle = ((x + y) / q) % 2 ? "#3a3a3c" : "#2c2c2e";
+      ctx.fillRect(x, y, q, q);
+    }
+    return;
+  }
   ctx.fillStyle = rgba(cfg.fundo, 1); ctx.fillRect(0, 0, W, H);
 }
 var cfgStageCache = { quando: 0, cfg: null };
@@ -875,7 +984,7 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
     var entrada = Math.min(1, f / 0.22), sp = 1 - Math.pow(1 - entrada, 3) + Math.sin(entrada * Math.PI) * 0.05;
     var w = W * 0.62 * sp, h = w / 0.8;
     if (h > H * 0.8) { h = H * 0.8; w = h * 0.8; }
-    desenharCard(ctx, lista[idx], idx, n, (W - w) / 2, (H - h) / 2 + (1 - entrada) * H * 0.08, w, h, cfg, 1, 0);
+    desenharCard(ctx, lista[idx], idx, n, (W - w) / 2, (H - h) / 2 + (1 - entrada) * H * 0.08, w, h, cfg, 1, 0, mini);
     ctx.fillStyle = rgba(cfg.destaque, 1);
     rr(ctx, W * 0.1, H - 14, W * 0.8 * ((idx + f) / n), 5, 99); ctx.fill();
     return;
@@ -892,7 +1001,7 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
       var gw = cellW * spG, gh = cellH * spG;
       var gx = margemG + col * (cellW + gap) + (cellW - gw) / 2;
       var gy = margemG + row * (cellH + gap) + (cellH - gh) / 2 + Math.sin(t * 1.4 + i * 0.7) * 4;
-      desenharCard(ctx, lista[i], i, n, gx, gy, gw, gh, cfg, Math.max(0.2, entradaG), 0);
+      desenharCard(ctx, lista[i], i, n, gx, gy, gw, gh, cfg, Math.max(0.2, entradaG), 0, mini);
     }
     return;
   }
@@ -943,7 +1052,7 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
   }
   itens.sort(function (p, q) { return p.prof - q.prof; });
   // chao: sombra + reflexo
-  if (cfg.reflexo && modo !== "circular2d") {
+  if (cfg.reflexo && !mini && modo !== "circular2d") {
     var g2 = ctx.createRadialGradient(W / 2, H * 0.84, 0, W / 2, H * 0.84, W * 0.48);
     g2.addColorStop(0, rgba(cfg.destaque, 0.22)); g2.addColorStop(1, rgba(cfg.destaque, 0));
     ctx.fillStyle = g2;
@@ -957,17 +1066,17 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
       ctx.save(); ctx.translate(it.x, H * 0.845); ctx.scale(1, 0.16);
       ctx.beginPath(); ctx.arc(0, 0, w * 0.52, 0, 7); ctx.fill(); ctx.restore();
     }
-    if (cfg.reflexo && modo !== "circular2d") {
+    if (cfg.reflexo && !mini && modo !== "circular2d") {
       ctx.save();
       ctx.translate(0, H * 1.69); ctx.scale(1, -1);
       ctx.globalAlpha = 0.16 * it.prof;
-      desenharCard(ctx, lista[it.i], it.i, n, it.x - w / 2, it.y - h / 2, w, h, cfg, it.prof, it.rotY);
+      desenharCard(ctx, lista[it.i], it.i, n, it.x - w / 2, it.y - h / 2, w, h, cfg, it.prof, it.rotY, mini);
       ctx.restore();
     }
     ctx.save();
     if (it.rotZ) { ctx.translate(it.x, it.y); ctx.rotate(it.rotZ * 0.55); ctx.translate(-it.x, -it.y); }
-    if (it.prof < 0.35 && ctx.filter !== undefined) ctx.filter = "blur(1.6px)"; // DOF fake
-    desenharCard(ctx, lista[it.i], it.i, n, it.x - w / 2, it.y - h / 2, w, h, cfg, it.prof, it.rotY);
+    /* sem ctx.filter blur por card (caro): profundidade ja vai no alpha */
+    desenharCard(ctx, lista[it.i], it.i, n, it.x - w / 2, it.y - h / 2, w, h, cfg, it.prof, it.rotY, mini);
     ctx.restore();
   });
 }
@@ -975,7 +1084,7 @@ function montarGaleria() {
   var gal = $("galeriaModos");
   gal.innerHTML = MODOS_GALERIA.map(function (m) {
     return '<button type="button" class="gal-item" data-modo="' + m[0] +
-      '" aria-label="Usar modo ' + m[1] + '"><canvas width="220" height="170" aria-hidden="true"></canvas><span>' + m[1] + "</span></button>";
+      '" aria-label="Usar modo ' + m[1] + '"><canvas width="160" height="110" aria-hidden="true"></canvas><span>' + m[1] + "</span></button>";
   }).join("");
   gal.addEventListener("click", function (ev) {
     var item = ev.target.closest(".gal-item");
@@ -988,6 +1097,8 @@ function montarGaleria() {
     sincronizarGaleria(); salvar(); desenharStageEstatico();
     status("Modo " + item.querySelector("span").textContent + " no Stage. Clique em criar quando gostar.");
   });
+  stage.galItens = Array.prototype.slice.call(
+    document.querySelectorAll(".gal-item"));
   sincronizarGaleria();
 }
 function sincronizarGaleria() {
@@ -1019,7 +1130,7 @@ function iniciarPollingSelecao() {
         status(out.total + " camadas selecionadas — Stage atualizado com essa quantidade.");
       }
     }, 12000);
-  }, 2500);
+  }, 4000);
 }
 function desenharStage(agora) {
   var t = stage.t0 === null ? 0 : (agora - stage.t0) / 1000;
@@ -1036,15 +1147,31 @@ function desenharStage(agora) {
   }
   return { t: t, cfg: cfg };
 }
+function acordarStage() {
+  if (modoLeve || document.hidden || !stage.tocando ||
+      abaAtual !== "criar" || stage.rafId) return;
+  if (typeof requestAnimationFrame === "function")
+    stage.rafId = requestAnimationFrame(loopStage);
+}
 function loopStage(agora) {
-  if (modoLeve) { stage.rafId = null; return; } // sem rAF girando a toa
+  stage.rafId = null;
+  /* Cadeia PARA oculta/pausada/outra aba/modo leve: zero wakeup
+     (antes rAF a 60fps so p/ descobrir que nao devia desenhar).
+     Volta em acordarStage: aba, play, visibilidade, modo leve. */
+  if (modoLeve || document.hidden || !stage.tocando ||
+      abaAtual !== "criar") return;
   stage.rafId = requestAnimationFrame(loopStage);
-  if (document.hidden || !stage.tocando || abaAtual !== "criar") return;
+  if (agora - stage.ultimoFrame < 33) return; // previa a ~30fps, leve
+  stage.ultimoFrame = agora;
   if (stage.t0 === null) stage.t0 = agora;
   var desenho = desenharStage(agora);
-  if (agora - stage.ultimoMini > 120) { // miniaturas a ~8fps
+  if (agora - stage.ultimoMini > 400) { // miniaturas a ~2,5fps, so visiveis
     stage.ultimoMini = agora;
-    Array.prototype.forEach.call(document.querySelectorAll(".gal-item"), function (el) {
+    (stage.galItens || []).forEach(function (el) {
+      var r = null;
+      try { r = el.getBoundingClientRect && el.getBoundingClientRect(); }
+      catch (eR) {}
+      if (r && (r.bottom < 0 || r.top > (window.innerHeight || 9999))) return;
       var c = el.querySelector("canvas");
       desenharCena(c.getContext("2d"), c.width, c.height, el.dataset.modo, desenho.t, desenho.cfg, true);
     });
@@ -1068,9 +1195,7 @@ function aplicarModoLeve(ligado, avisar) {
     if (avisar) status("Modo leve ligado: Stage parado, sem monitoramento de seleção e sem miniaturas animadas.", "ok");
   } else {
     stage.t0 = null;
-    if (!stage.rafId && typeof requestAnimationFrame === "function") {
-      stage.rafId = requestAnimationFrame(loopStage);
-    }
+    acordarStage();
     if (avisar) status("Modo leve desligado: prévia animada de volta.", "ok");
   }
   registrar("modo-leve", modoLeve ? "ligado" : "desligado");
@@ -1081,8 +1206,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.57.0";
-var CA_DISPLAY = "Alpha 0.57";
+var CA_VERSION = "0.61.0";
+var CA_DISPLAY = "Alpha 0.61";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/CSInterface.js",
                    "client/domain.js", "client/main.js", "client/style.css",
@@ -1219,9 +1344,9 @@ function caAutoUpdate(info) {
   var base = "https://raw.githubusercontent.com/" + CA_REPO + "/main/painel/";
   if (!caSafeUrl(base)) { st.textContent = "Download recusado: endereço fora do repositório oficial."; return; }
   var extPath = "";
-  try { extPath = cs.getSystemPath(SystemPath.EXTENSION); } catch (e) {}
+  try { extPath = normalizarCaminhoSistema(cs.getSystemPath(SystemPath.EXTENSION)); } catch (e) {}
   if (!extPath) { st.textContent = "Não achei a pasta do painel para atualizar."; return; }
-  extPath = extPath.replace(/\\/g, "/");
+  extPath = String(extPath).replace(/\\/g, "/");
   caAtualizando = true;
   var btnUpd = $("btnUpdateNow");
   if (btnUpd) btnUpd.disabled = true;
@@ -1465,6 +1590,7 @@ function mostrarAba(nome) {
     sec.className = sec.className.replace(/\s*visivel/g, "") + (sec.dataset.aba === nome ? " visivel" : "");
   });
   window.scrollTo(0, 0);
+  if (nome === "criar") acordarStage();
 }
 
 
@@ -1494,7 +1620,7 @@ function criarViaDynamicLink(cfg) {
   var carimbo = Date.now();
   var aep = path.join(pastaTmp, "orbe-" + carimbo + ".aep");
   var jsx = path.join(pastaTmp, "orbe-" + carimbo + ".jsx");
-  var hostPath = path.join(cs.getSystemPath(SystemPath.EXTENSION), "host", "hostscript.jsx")
+  var hostPath = path.join(normalizarCaminhoSistema(cs.getSystemPath(SystemPath.EXTENSION)), "host", "hostscript.jsx")
     .replace(/\\/g, "\\\\");
   // beginSuppressDialogs: sem dialogo modal travando o AfterFX -r (ex.:
   // pergunta de salvar projeto aberto). O log sai mesmo se criar falhar.
@@ -1596,9 +1722,11 @@ function arquivosDoDrop(ev) {
   if (dt.files && dt.files.length) {
     for (var i = 0; i < dt.files.length; i++) {
       var f = dt.files[i];
-      lista.push({ path: f.path || "", name: f.name || "", size: f.size });
+      lista.push({ path: DOM.normalizarCaminhoMidia(f.path || ""),
+                   name: f.name || "", size: f.size });
     }
-    return lista;
+    if (lista.some(function (a) { return a.path; })) return lista;
+    lista = []; // sem caminho no File: tenta o uri-list abaixo
   }
   try {
     var uri = dt.getData("text/uri-list") || "";
@@ -1807,7 +1935,12 @@ function init() {
         palavras = palavras.slice(0, MAX_CARDS);
       }
       var p = coletar(); p.modo = "textcarousel"; p.fonteItens = "painel";
+      // A palavra e o card: "Textos nos cards" desligado (p/ foto) nao
+      // pode apagar o anel de texto. Id recalculado apos trocar
+      // modo/slides, senao palavras novas reusavam o carrossel antigo.
+      p.opcoes = p.opcoes || {}; p.opcoes.textos = true;
       p.slides = palavras.map(function (w) { return { headline: w, kicker: "", sub: "", tag: "", imagem: "" }; });
+      p.operacaoId = DOM.operacaoId(p);
       status("Criando carrossel de texto…");
       var btnTexto = $("btnCriarTexto");
       if (btnTexto) btnTexto.disabled = true;
@@ -1820,6 +1953,7 @@ function init() {
           $("btnPreview").disabled = false;
           if ($("btnRemover")) $("btnRemover").disabled = false;
           mostrarAba("finalizar");
+          gerarPreview(false);
         }
       });
     });
@@ -1912,6 +2046,7 @@ function init() {
     ligar("btnOnbOk", "click", tourProximo);
     ligar("btnOnbVoltar", "click", tourVoltar);
     ligar("btnOnbPular", "click", tourPular);
+    ligar("btnOnbFechar", "click", tourPular);
     ligar("btnOnbExemplo", "click", function () {
       exemplo();
       tourIrPara(tour.passo + 1);
@@ -1961,10 +2096,12 @@ function init() {
     ligar("modo", "change", sincronizarGaleria);
     ligar("btnStagePlay", "click", function () {
       stage.tocando = !stage.tocando;
-      if (stage.tocando) stage.t0 = null;
+      if (stage.tocando) { stage.t0 = null; acordarStage(); }
       $("btnStagePlay").textContent = stage.tocando ? "Pausar" : "▶ Tocar";
     });
-    requestAnimationFrame(loopStage);
+    if (document.addEventListener)
+      document.addEventListener("visibilitychange", acordarStage);
+    acordarStage();
     iniciarPollingSelecao();
   });
   secaoInit("trial e ping", function () {
@@ -1997,14 +2134,15 @@ function init() {
     }, 15000);
   });
 }
-// ---------- Onboarding completo (Alpha 0.53; nome PixelOrbit na 0.54) ----------
-// Tour guiado da primeira execucao: spotlight + coach mark NAO-modal
-// (o painel continua clicavel por baixo; pular sempre visivel, Esc
-// pula). Passos/textos PT-EN puros no domain.js, na ordem real do
-// fluxo. Estado por variante (ONBOARDING_KEY v2): concluir/pular nao
-// repete, e quem ja usava (tour v1 visto ou sessao/presets salvos
-// antes desta abertura) nao e interrompido ao atualizar — rever fica
-// em Atualizacoes > Ajuda > Ver o tour de novo.
+// ---------- Onboarding completo (0.53; restaurado na 0.61) ----------
+// Tour guiado da primeira abertura: spotlight + coach mark NAO-modal
+// (o painel continua clicavel por baixo; X/Pular sempre visiveis, Esc
+// pula, Comecar no 1o passo). Passos/textos PT-EN puros no domain.js,
+// na ordem real do fluxo. Estado por variante (ONBOARDING_KEY v3):
+// abre na primeira abertura da instalacao nova E de quem vinha de
+// versao antiga (flags v1/v2/"existente" e sessao/presets nao contam
+// como visto); concluir/pular/X grava e nao repete. Rever fica em
+// Atualizacoes > Ajuda > Ver o tour de novo.
 var tour = { ativo: false, passo: 0, passos: [], idioma: "pt",
              forcado: false, retornoFoco: null };
 function tourIdiomaInicial() {
@@ -2056,7 +2194,7 @@ function tourPosicionar() {
     spot.style.left = sx + "px"; spot.style.top = sy + "px";
     spot.style.width = sw + "px"; spot.style.height = sh + "px";
   }
-  var trilho = vw <= 380 ? 76 : 96;
+  var trilho = vw <= 380 ? 68 : 76;
   var largura = box.offsetWidth || Math.min(374, vw - trilho - 22);
   var altura = box.offsetHeight || 210;
   var esquerda = Math.max(trilho + 8,
@@ -2086,6 +2224,9 @@ function tourRender(focar) {
   if (fill) fill.style.width =
     Math.round((tour.passo + 1) * 100 / tour.passos.length) + "%";
   $("btnOnbPular").textContent = t.pular;
+  var btnFechar = $("btnOnbFechar");
+  if (btnFechar && btnFechar.setAttribute)
+    btnFechar.setAttribute("aria-label", t.fechar || t.pular);
   $("btnOnbVoltar").textContent = t.voltar;
   $("btnOnbVoltar").disabled = tour.passo === 0;
   $("btnOnbExemplo").textContent = t.exemplo;
@@ -2130,13 +2271,10 @@ function mostrarOnboarding(forcar) {
   if (!forcar) {
     var jaViu = null;
     try { jaViu = localStorage.getItem(ONBOARDING_KEY); } catch (e) {}
-    if (jaViu) { box.style.display = "none"; return false; }
-    if (JA_USAVA_ORBE) {
-      // Atualizou ja usando: nao interromper. O tour completo fica em
-      // Ajuda; marca como existente p/ nao reavaliar a cada abertura.
-      try { localStorage.setItem(ONBOARDING_KEY, "existente"); } catch (e2) {}
-      box.style.display = "none";
-      return false;
+    // So concluir/pular/X desta geracao (v3) esconde. Qualquer outro
+    // valor/ausencia = primeira abertura: mostra, sem gravar nada.
+    if (jaViu === "concluido" || jaViu === "pulado") {
+      box.style.display = "none"; return false;
     }
   }
   tour.idioma = tourIdiomaInicial();
@@ -2157,10 +2295,11 @@ function fecharOnboarding(motivo) {
   tour.ativo = false;
   if (box) box.style.display = "none";
   if (spot) spot.style.display = "none";
+  if (!estavaAtivo) return; // fechar sem tour aberto nao marca visto
   try {
-    localStorage.setItem(ONBOARDING_KEY, motivo || "concluido");
+    localStorage.setItem(ONBOARDING_KEY,
+      motivo === "pulado" ? "pulado" : "concluido");
   } catch (e) {}
-  if (!estavaAtivo) return;
   registrar("onboarding", motivo || "concluido");
   mostrarAba("criar");
   status(tour.idioma === "en"

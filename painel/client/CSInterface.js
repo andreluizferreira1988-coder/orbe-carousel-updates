@@ -35,9 +35,33 @@ CSInterface.prototype.evalScript = function (script, callback) {
     }
 };
 
+/* getSystemPath do CEP devolve URI (file:///C:/...%20...), nao caminho
+   de sistema: a CSInterface oficial da Adobe normaliza com decodeURI +
+   strip do file:/// no Windows (file:// no Mac). A enxuta daqui devolvia
+   cru e todo uso em FS (ffmpeg, updater, manifest) mirava pasta
+   inexistente. Decode seguro: URI invalida nao derruba o painel.
+   Caminho ja normalizado (sem esquema file:) passa intacto, sem decode,
+   p/ nao corromper pasta com % literal no nome. */
+function normalizarCaminhoSistema(bruto) {
+    var caminho = String(bruto == null ? "" : bruto);
+    if (!/^file:/i.test(caminho)) return caminho;
+    caminho = caminho.replace(/^file:/i, "").replace(/\\/g, "/");
+    if (/^\/\/localhost(?=\/|$)/i.test(caminho))
+        caminho = caminho.replace(/^\/\/localhost/i, "");
+    else if (/^\/\/\//.test(caminho))
+        caminho = caminho.replace(/^\/+/, "/");
+    try { caminho = decodeURIComponent(caminho); }
+    catch (e) {
+        try { caminho = decodeURI(caminho); } catch (e2) { /* mantem cru */ }
+    }
+    caminho = caminho.replace(/^\/+([A-Za-z]:\/)/, "$1");
+    return caminho;
+}
+CSInterface.normalizarCaminhoSistema = normalizarCaminhoSistema;
 CSInterface.prototype.getSystemPath = function (pathType) {
     if (window.__adobe_cep__) {
-        return window.__adobe_cep__.getSystemPath(pathType);
+        return normalizarCaminhoSistema(
+            window.__adobe_cep__.getSystemPath(pathType));
     }
     return "";
 };

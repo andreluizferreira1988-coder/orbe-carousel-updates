@@ -69,6 +69,24 @@
     return out;
   }
 
+  // Midia arrastada pode vir como URI file:///C:/...%20foto.jpg (CEF):
+  // guardar a URI fazia o host nao achar o arquivo e o card nascer sem
+  // foto. Normaliza p/ caminho de sistema; caminho comum passa intacto
+  // (sem decode, p/ nao corromper pasta com % literal no nome).
+  function normalizarCaminhoMidia(bruto) {
+    var caminho = String(bruto == null ? "" : bruto);
+    if (!/^file:/i.test(caminho)) return caminho;
+    caminho = caminho.replace(/^file:/i, "").replace(/\\/g, "/");
+    if (/^\/\/localhost(?=\/|$)/i.test(caminho))
+      caminho = caminho.replace(/^\/\/localhost/i, "");
+    else if (/^\/\/\//.test(caminho))
+      caminho = caminho.replace(/^\/+/, "/");
+    try { caminho = decodeURIComponent(caminho); }
+    catch (e) {
+      try { caminho = decodeURI(caminho); } catch (e2) { /* mantem cru */ }
+    }
+    return caminho.replace(/^\/+([A-Za-z]:\/)/, "$1");
+  }
   function extensaoMidia(caminho) {
     var m = String(caminho || "").toLowerCase().match(/\.([a-z0-9]+)(?:\?.*)?$/);
     return m ? m[1] : "";
@@ -85,7 +103,8 @@
   function validarMidias(arquivos) {
     var validas = [], invalidas = [];
     (arquivos || []).forEach(function (a) {
-      var caminho = typeof a === "string" ? a : (a && (a.path || a.caminho || ""));
+      var caminho = normalizarCaminhoMidia(
+        typeof a === "string" ? a : (a && (a.path || a.caminho || "")));
       var nome = (a && a.name) || nomeArquivo(caminho) || "arquivo";
       var tamanho = a && typeof a.size === "number" ? a.size : null;
       if (!caminho) { invalidas.push(nome + " (sem caminho; use o botão Buscar)"); return; }
@@ -104,7 +123,7 @@
   }
   function novoSlide(d) {
     d = d || {};
-    var imagem = d.imagem || "";
+    var imagem = normalizarCaminhoMidia(d.imagem || "");
     return { kicker: d.kicker || "", headline: d.headline || "", sub: d.sub || "",
              tag: d.tag || "", imagem: imagem,
              tipoMidia: imagem ? classificarMidia(imagem) : "" };
@@ -301,13 +320,13 @@
     pt: {
       progresso: "Passo {n} de {total}", voltar: "Voltar", proximo: "Próximo",
       comecar: "Começar", concluir: "Concluir", pular: "Pular tour",
-      exemplo: "Usar o exemplo", idioma: "EN",
+      exemplo: "Usar o exemplo", fechar: "Fechar tour", idioma: "EN",
       idiomaRotulo: "Ver o tour em inglês"
     },
     en: {
       progresso: "Step {n} of {total}", voltar: "Back", proximo: "Next",
       comecar: "Start", concluir: "Finish", pular: "Skip tour",
-      exemplo: "Use the example", idioma: "PT",
+      exemplo: "Use the example", fechar: "Close tour", idioma: "PT",
       idiomaRotulo: "Ver o tour em português"
     }
   };
@@ -413,6 +432,19 @@
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.61", notas: [
+      "Onboarding restaurado: o tour de primeira abertura volta a aparecer (X, Pular tour e Começar, em português ou inglês, no tema grafite + verde-limão). Quem já usava também vê uma vez nesta versão — antes, ter sessão/presets salvos marcava o tour como visto sem ele nunca ter aparecido.",
+      "Concluir, pular ou fechar no X grava e o tour não repete; para rever, Atualizações > Ajuda > Ver o tour de novo. Funções e variantes iguais às da 0.60."
+    ] },
+    { versao: "Alpha 0.60", notas: [
+      "Correção da criação 3D: a escala dos cards no anel, no linear e no texto 3D usava 2 valores numa camada 3D, a expressão quebrava e a criação inteira era desfeita. Agora usa 3 valores e o carrossel nasce.",
+      "Carrossel de texto: a palavra entra mesmo com \"Textos nos cards\" desligado, e o preview animado abre sozinho depois de criar, igual ao carrossel de foto.",
+      "Preview animado menor e mais leve (16 frames), com erro visível se os frames não saírem — nada de espera muda ou infinita.",
+      "Foto arrastada como endereço file:// importa pelo caminho real; painel compacto (320–400 px), prévia menor e tour com botão X."
+    ] },
+    { versao: "Alpha 0.58", notas: [
+      "Correção do caminho da extensão: o painel lia o endereço da própria pasta no formato file:///... e a detecção de variante, a atualização e a criação podiam não achar a pasta instalada (principalmente com espaço ou acento no nome do usuário). Agora normaliza igual à Adobe. Nada mudou nas funções."
+    ] },
     { versao: "Alpha 0.57", notas: [
       "Correção de host: o PixelOrbit é só do After Effects e não aparece mais no menu Extensões do Premiere, onde ele não funciona. Nada mudou nas funções do After Effects."
     ] },
@@ -555,6 +587,7 @@
     MAX_CARDS: MAX_CARDS, EXT_FOTO: EXT_FOTO, EXT_VIDEO: EXT_VIDEO,
     TAMANHO_MAX_MIDIA: TAMANHO_MAX_MIDIA, ERROS: ERROS,
     mensagemErro: mensagemErro, normalizarResposta: normalizarResposta,
+    normalizarCaminhoMidia: normalizarCaminhoMidia,
     extensaoMidia: extensaoMidia, classificarMidia: classificarMidia,
     nomeArquivo: nomeArquivo, validarMidias: validarMidias,
     novoSlide: novoSlide, aplicarMidias: aplicarMidias, reordenar: reordenar,
