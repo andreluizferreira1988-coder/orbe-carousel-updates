@@ -413,6 +413,10 @@
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.56", notas: [
+      "Mega revisão: atualização à prova de falha — estados claros (verificando/baixando/conferindo/gravando), sucesso só depois de conferir a versão gravada no disco, aviso de reiniciar persistente mesmo sem internet e diagnóstico com estado da atualização.",
+      "Instalador alternativo confere a versão instalada no disco antes de declarar sucesso; falha restaura a anterior."
+    ] },
     { versao: "Alpha 0.55", notas: [
       "Nova identidade visual do pack Pixel: grafite com verde-limão neon no painel, logo e onboarding. Só o visual mudou — funções, variantes e configurações continuam os mesmos."
     ] },

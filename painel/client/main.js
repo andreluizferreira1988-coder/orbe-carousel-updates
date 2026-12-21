@@ -260,6 +260,8 @@ function montarDiagnostico() {
       " | Modo leve: " + (modoLeve ? "sim" : "nao"),
     "Recursos do host: " + JSON.stringify(hostRecursos || {}),
     "Trial expirado: " + (trialExpirado() ? "sim" : "nao"),
+    "Atualizacao: estado=" + caEstado + " pendente-reiniciar=" +
+      (lerStorage(PENDING_KEY, "carrossel_pending_update") || "-"),
     "Ultimo erro: " + (ultimoErro || "-"),
     "Log (sem nomes de comp/clipe/camada, sem caminhos):"
   ].concat((ORBE_LOG.length ? ORBE_LOG : logSalvo).slice(-15));
@@ -335,7 +337,7 @@ function coletar() {
   var duracao = parseFloat($("duracao").value);
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var cfg = {
-    versao: "0.55.0",
+    versao: "0.56.0",
     modoLeve: !!modoLeve,
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
@@ -1079,8 +1081,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.55.0";
-var CA_DISPLAY = "Alpha 0.55";
+var CA_VERSION = "0.56.0";
+var CA_DISPLAY = "Alpha 0.56";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/CSInterface.js",
                    "client/domain.js", "client/main.js", "client/style.css",
@@ -1127,15 +1129,27 @@ function caFetch(url, ms) {
   var alvo = tok ? url.replace("https://raw.githubusercontent.com/" + CA_REPO + "/main/",
                                "https://api.github.com/repos/" + CA_REPO + "/contents/")
                        .split("?")[0] + "?ref=main" : url;
-  if (typeof AbortController === "function") {
-    var ctl = new AbortController();
-    var timer = setTimeout(function () { ctl.abort(); }, ms);
-    opts.signal = ctl.signal;
-    return fetch(alvo, opts).then(function (r) {
-      clearTimeout(timer); return r;
-    }, function (e) { clearTimeout(timer); throw e; });
+  function umaVez(u, o) {
+    if (typeof AbortController === "function") {
+      var ctl = new AbortController();
+      var timer = setTimeout(function () { ctl.abort(); }, ms);
+      o.signal = ctl.signal;
+      return fetch(u, o).then(function (r) {
+        clearTimeout(timer); return r;
+      }, function (e) { clearTimeout(timer); throw e; });
+    }
+    return fetch(u, o);
   }
-  return fetch(alvo, opts);
+  if (!tok) return umaVez(alvo, opts);
+  // Chave vencida/errada nao pode bloquear o canal publico: 401/403/404
+  // com chave cai para a URL publica sem chave.
+  return umaVez(alvo, opts).then(function (r) {
+    if (r && (r.status === 401 || r.status === 403 || r.status === 404)) {
+      registrar("update", "chave recusada (" + r.status + "), tentando canal publico");
+      return umaVez(url, { headers: {} });
+    }
+    return r;
+  });
 }
 function caSha256(txt) {
   var crypto = nodeRequire("crypto");
@@ -1170,6 +1184,27 @@ function caSafeUrl(url) {
     CA_REPO.replace("/", "\\/") + "/").test(String(url || ""));
 }
 var caAtualizando = false;
+var caEstado = "parado";
+function caSetEstado(estado, msg) {
+  caEstado = estado;
+  var st = $("updateTopStatus");
+  if (st) { if (msg) st.textContent = msg; if (st.setAttribute) st.setAttribute("data-estado", estado); }
+  registrar("update-estado", estado);
+}
+function caAvisoReiniciarPendente() {
+  var pend = null;
+  try { pend = lerStorage(PENDING_KEY, "carrossel_pending_update"); } catch (e) {}
+  if (!pend || !caNewer(pend, CA_VERSION)) return false;
+  var box = $("updateTop"); if (!box) return false;
+  $("updateTopTitle").textContent = "PixelOrbit atualizado — falta reiniciar";
+  $("updateTopNotes").textContent = "A versao " + pend + " ja esta gravada no disco. Feche e reabra o After Effects/Premiere para ela entrar; ate la o painel continua na " + CA_DISPLAY + ".";
+  box.style.display = "block";
+  var btn = $("btnUpdateNow"); if (btn) btn.style.display = "none";
+  var fechar = $("btnUpdateTopClose");
+  if (fechar) fechar.onclick = function () { box.style.display = "none"; };
+  caSetEstado("aguardando-reiniciar", "atualização concluída — reinicie o programa para a nova versão entrar.");
+  return true;
+}
 function caAutoUpdate(info) {
   var st = $("updateTopStatus");
   if (caAtualizando) return; // clique duplo nao dispara duas trocas
@@ -1194,7 +1229,7 @@ function caAutoUpdate(info) {
     caAtualizando = false;
     if (btnUpd) btnUpd.disabled = false;
   }
-  st.textContent = "Baixando " + (info.name || info.version) + "…";
+  caSetEstado("baixando", "Baixando " + (info.name || info.version) + "…");
   var baixados = {};
   var fila = CA_ARQUIVOS.slice();
   function proximo() {
@@ -1210,10 +1245,11 @@ function caAutoUpdate(info) {
       proximo();
     }).catch(function (e) {
       encerrar();
-      st.textContent = "Falhou o download (" + e.message + "). Nada foi alterado; tente de novo.";
+      caSetEstado("falhou", "Falhou o download (" + e.message + "). Nada foi alterado; tente de novo.");
     });
   }
   function gravar() {
+    caSetEstado("conferindo", "Conferindo integridade (SHA-256) e variante antes de gravar…");
     // Confere assinatura antes de gravar qualquer arquivo
     if (baixados["client/main.js"].indexOf("CARROSSEL") < 0 ||
         baixados["host/hostscript.jsx"].indexOf("CARROSSEL_criar") < 0 ||
@@ -1323,15 +1359,37 @@ function caAutoUpdate(info) {
         });
         throw eTroca;
       }
+      // Sucesso SO com a versao conferida no disco (manifest + main.js):
+      // divergiu, o catch abaixo restaura o backup (rollback).
+      caSetEstado("gravando", "Gravado; conferindo a versao no disco…");
+      var manDisco = fs.readFileSync(path.join(extPath, "CSXS/manifest.xml"), "utf8");
+      var mainDisco = fs.readFileSync(path.join(extPath, "client/main.js"), "utf8");
+      var mMan = manDisco.match(/ExtensionBundleVersion="([\d.]+)"/);
+      var mMain = mainDisco.match(/var CA_VERSION = "([\d.]+)";/);
+      if (!mMan || mMan[1] !== String(info.version) ||
+          !mMain || mMain[1] !== String(info.version)) {
+        // rollback manual aqui: o catch externo so registra
+        CA_ARQUIVOS.forEach(function (rel) {
+          var copia = path.join(backup, rel);
+          var dest = path.join(extPath, rel);
+          try {
+            if (fs.existsSync(copia)) fs.copyFileSync(copia, dest);
+            else if (fs.existsSync(dest)) fs.unlinkSync(dest);
+          } catch (eRb2) {}
+        });
+        throw new Error("versao no disco nao confere (manifest " +
+          (mMan ? mMan[1] : "?") + ", painel " + (mMain ? mMain[1] : "?") +
+          ", esperada " + info.version + "); versao anterior restaurada");
+      }
       try { localStorage.setItem(PENDING_KEY, info.version); } catch (eP) {}
       registrar("update", "instalada " + info.version + " variante " + VARIANTE +
                 " preservada, sha256 ok, backup fora de extensions");
-      st.textContent = "atualização concluída — reinicie";
+      caSetEstado("concluida-aguardando-reiniciar", "atualização concluída — reinicie");
       status("atualização concluída — reinicie", "ok");
     } catch (e) {
       registrar("update-erro", String(e.message || e).slice(0, 160));
-      st.textContent = "Nao consegui gravar a atualizacao (" + e.message +
-        "). A versao anterior foi mantida/restaurada.";
+      caSetEstado("falhou", "Nao consegui gravar a atualizacao (" + e.message +
+        "). A versao anterior foi mantida/restaurada.");
     }
     limparStaging();
     encerrar();
@@ -1339,6 +1397,8 @@ function caAutoUpdate(info) {
   proximo();
 }
 function caCheckUpdate(manual) {
+  caAvisoReiniciarPendente();
+  if (manual) caSetEstado("verificando", "Verificando atualizacoes…");
   caFetch(caUpdateUrl() + "?t=" + Date.now(), 12000)
     .then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
@@ -1388,9 +1448,8 @@ function caCheckUpdate(manual) {
       }
     })
     .catch(function () {
-      if (manual) status(caToken()
-        ? "Não consegui conferir atualizações agora. Confira sua chave em Acesso privado."
-        : "Falta sua chave: abra Acesso privado de atualização, gere a chave e cole aqui uma vez. Depois atualiza sozinho.", "erro");
+      caSetEstado("falhou-verificacao", "Nao consegui conferir atualizacoes agora (sem internet ou canal fora do ar). Nada foi alterado; tente de novo.");
+      if (manual) status("Não consegui conferir atualizações agora. Confira a internet e tente de novo — nada foi alterado.", "erro", "UPDATE_SEM_CANAL");
     });
 }
 
