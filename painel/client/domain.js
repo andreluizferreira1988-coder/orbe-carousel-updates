@@ -1,4 +1,4 @@
-// ORBE — camada de dominio (pura, sem DOM, sem host, sem rede).
+// PixelOrbit — camada de dominio (identificador interno ORBE_DOMAIN mantido) (pura, sem DOM, sem host, sem rede).
 // Preparacao UXP: as regras abaixo nao conhecem CEP/After Effects e podem
 // ser reaproveitadas num painel UXP. A camada de host (main.js no painel,
 // hostscript.jsx no ExtendScript) so traduz entrada/saida.
@@ -34,7 +34,7 @@
     SELECAO_FALHOU: "Não consegui ler a seleção da comp ativa.",
     DYNAMIC_LINK_FALHOU: "O Premiere não importou a comp do After Effects.",
     HOST_SEM_RECURSO: "Esta versão do programa não tem o recurso necessário. Atualize o programa e tente de novo.",
-    HOST_VERSAO_ANTIGA: "O ORBE precisa do After Effects 2022 ou mais novo. Atualize o programa para criar carrosséis.",
+    HOST_VERSAO_ANTIGA: "O PixelOrbit precisa do After Effects 2022 ou mais novo. Atualize o programa para criar carrosséis.",
     DADOS_INVALIDOS: "Dados inválidos vindos do painel. Feche e abra o painel.",
     CANCELADO: "Cancelado.",
     NAO_ENCONTRADO: "Não encontrei o carrossel criado neste projeto. Ele pode já ter sido removido.",
@@ -50,7 +50,7 @@
     CONTATO_NAO_CONFIGURADO: "Canal de contato ainda não configurado nesta versão.",
     LINK_INVALIDO: "O link está inválido nesta versão.",
     LINK_NAO_ABRIU: "Não consegui abrir o link no navegador. Tente de novo; se persistir, copie o diagnóstico.",
-    UPDATE_VARIANTE_DIVERGENTE: "A atualização do canal é de outra variante do ORBE e foi recusada sem alterar nada.",
+    UPDATE_VARIANTE_DIVERGENTE: "A atualização do canal é de outra variante do PixelOrbit e foi recusada sem alterar nada.",
     MIDIA_SEM_DIMENSAO: "Uma mídia não tem imagem (áudio ou arquivo inválido) e não pode virar card. Troque por foto ou vídeo.",
     UPDATE_SEM_MARCADOR_VARIANTE: "Não confirmei a variante nos arquivos baixados; atualização recusada sem alterar nada."
   };
@@ -265,10 +265,10 @@
                bundle + ".panel")
       .replace(/ExtensionBundleId="com\.andreferreira\.carrosselae(?:\.teste|\.betatester)?"/g,
                'ExtensionBundleId="' + bundle + '"')
-      .replace(/<Menu>ORBE — Carousel Studio(?: TESTE| BETATESTER)?<\/Menu>/g,
-               "<Menu>ORBE — Carousel Studio" + meta.rotulo + "</Menu>")
-      .replace(/ExtensionBundleName="ORBE Carousel Studio(?: TESTE| BETATESTER)?"/g,
-               'ExtensionBundleName="ORBE Carousel Studio' + meta.rotulo + '"');
+      .replace(/<Menu>(?:ORBE|PixelOrbit) — Carousel Studio(?: TESTE| BETATESTER)?<\/Menu>/g,
+               "<Menu>PixelOrbit — Carousel Studio" + meta.rotulo + "</Menu>")
+      .replace(/ExtensionBundleName="(?:ORBE|PixelOrbit) Carousel Studio(?: TESTE| BETATESTER)?"/g,
+               'ExtensionBundleName="PixelOrbit Carousel Studio' + meta.rotulo + '"');
     if (manifestNovo.indexOf('ExtensionBundleId="' + bundle + '"') < 0 ||
         manifestNovo.indexOf(bundle + ".panel") < 0 ||
         /\.(teste|betatester)(\.panel|")/.test(
@@ -281,8 +281,8 @@
     // e VARIANTE + bundle acima); se o padrao mudar, nao barra a update.
     if (typeof saida["client/index.html"] === "string") {
       saida["client/index.html"] = saida["client/index.html"].replace(
-        /(Alpha [\d.]+)(?: TESTE| BETATESTER)?( · nome provisório)/,
-        "$1" + meta.rotulo + "$2");
+        /(Alpha [\d.]+)(?: TESTE| BETATESTER)?( · nome provisório)?/,
+        "$1" + meta.rotulo);
     }
     return { ok: true, arquivos: saida, variante: v };
   }
@@ -321,11 +321,11 @@
     }
     return [
       p("boas-vindas", "criar", "#stage",
-        ["Bem-vindo ao ORBE",
+        ["Bem-vindo ao PixelOrbit",
          "Em cerca de 1 minuto você sai daqui com o primeiro carrossel criado na sua comp. Nada muda no After Effects até você clicar em criar — e dá para pular este tour quando quiser." +
            (beta ? " Esta é a versão de teste de 90 dias; o último passo explica como funciona." : ""),
          "Use Próximo/Voltar, as setas do teclado ou Pular tour. Esc também pula."],
-        ["Welcome to ORBE",
+        ["Welcome to PixelOrbit",
          "In about a minute you will have your first carousel created in your comp. Nothing changes in After Effects until you click create — and you can skip this tour at any time." +
            (beta ? " This is the 90-day trial version; the last step explains how it works." : ""),
          "Use Next/Back, the arrow keys, or Skip tour. Esc skips too."]),
@@ -387,18 +387,18 @@
          "Applying a preset keeps your current media in place."]),
       p("ajuda", "atualizacoes", "#atualizacoesCard",
         ["9 · Atualizações, diagnóstico e ajuda",
-         "A aba Atualizações (trilho à esquerda) confere versão nova sozinha e guarda as novidades. Copiar diagnóstico copia versão do ORBE e do programa, sem nome de comp ou clipe, para colar onde for pedir ajuda — nada é enviado automaticamente.",
+         "A aba Atualizações (trilho à esquerda) confere versão nova sozinha e guarda as novidades. Copiar diagnóstico copia versão do PixelOrbit e do programa, sem nome de comp ou clipe, para colar onde for pedir ajuda — nada é enviado automaticamente.",
          "É aqui, em Ajuda, que fica o botão para ver este tour de novo."],
         ["9 · Updates, diagnostics and help",
-         "The Updates tab (left rail) checks for new versions by itself and keeps the changelog. Copy diagnostics copies the ORBE and host versions, with no comp or clip names, to paste wherever you ask for help — nothing is sent automatically.",
+         "The Updates tab (left rail) checks for new versions by itself and keeps the changelog. Copy diagnostics copies the PixelOrbit and host versions, with no comp or clip names, to paste wherever you ask for help — nothing is sent automatically.",
          "This is also where Help keeps the button to watch this tour again."]),
       beta
         ? p("trial", "atualizacoes", "#atualizacoesCard",
           ["10 · Seu período de teste: 90 dias",
-           "O teste começa na primeira abertura e dura 90 dias, com tudo liberado. Atualizar o ORBE não zera o prazo. Quando terminar, o botão Criar bloqueia e aparece um botão para falar com a gente e continuar usando — sem chave para digitar.",
+           "O teste começa na primeira abertura e dura 90 dias, com tudo liberado. Atualizar o PixelOrbit não zera o prazo. Quando terminar, o botão Criar bloqueia e aparece um botão para falar com a gente e continuar usando — sem chave para digitar.",
            "Seu trabalho e seus presets continuam no seu computador."],
           ["10 · Your trial: 90 days",
-           "The trial starts on first open and lasts 90 days, with everything unlocked. Updating ORBE does not reset the clock. When it ends, the Create button locks and a button appears to talk to us and keep using it — no key to type.",
+           "The trial starts on first open and lasts 90 days, with everything unlocked. Updating PixelOrbit does not reset the clock. When it ends, the Create button locks and a button appears to talk to us and keep using it — no key to type.",
            "Your work and presets stay on your computer."])
         : p("pronto", "criar", "#btnCriar",
           ["10 · Pronto: é só criar",
@@ -413,9 +413,15 @@
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.55", notas: [
+      "Nova identidade visual do pack Pixel: grafite com verde-limão neon no painel, logo e onboarding. Só o visual mudou — funções, variantes e configurações continuam os mesmos."
+    ] },
+    { versao: "Alpha 0.54", notas: [
+      "Novo nome: PixelOrbit (antes ORBE). Só a exibição mudou — funções, variantes, configurações, prazo de teste e atualizações continuam os mesmos."
+    ] },
     { versao: "Alpha 0.53", notas: [
       "Onboarding completo na primeira abertura: tour guiado com spotlight na ordem real do fluxo (mídias, quantidade automática, prévia, headline opcional, exemplo, criar, desfazer, presets, atualizações/diagnóstico), em português ou inglês, pulável sempre e sem repetir depois.",
-      "Quem já usava o ORBE não é interrompido: o tour novo só aparece na primeira execução; para rever, Atualizações > Ajuda > Ver o tour de novo.",
+      "Quem já usava o PixelOrbit não é interrompido: o tour novo só aparece na primeira execução; para rever, Atualizações > Ajuda > Ver o tour de novo.",
       "Exemplo preserva as mídias já trazidas e só completa textos vazios."
     ] },
     { versao: "Alpha 0.52", notas: [

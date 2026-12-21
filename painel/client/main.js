@@ -253,7 +253,7 @@ function montarDiagnostico() {
   var logSalvo = [];
   try { logSalvo = JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); } catch (e2) {}
   var linhas = [
-    "ORBE — Carousel Studio " + CA_DISPLAY + " (" + CA_VERSION + ", variante " + VARIANTE + ")",
+    "PixelOrbit — Carousel Studio " + CA_DISPLAY + " (" + CA_VERSION + ", variante " + VARIANTE + ")",
     "Programa: " + (h.app || "?") + " " + (h.versao || "?") + " | Idioma: " + (h.idioma || "?"),
     "Sistema: " + ((navigator && (navigator.platform || navigator.userAgent)) || "?"),
     "Canal de atualizacao: " + DOM.canalAtual(canalBetaAtivo()) +
@@ -335,7 +335,7 @@ function coletar() {
   var duracao = parseFloat($("duracao").value);
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var cfg = {
-    versao: "0.53.0",
+    versao: "0.55.0",
     modoLeve: !!modoLeve,
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
@@ -1079,8 +1079,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.53.0";
-var CA_DISPLAY = "Alpha 0.53";
+var CA_VERSION = "0.55.0";
+var CA_DISPLAY = "Alpha 0.55";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/CSInterface.js",
                    "client/domain.js", "client/main.js", "client/style.css",
@@ -1175,7 +1175,7 @@ function caAutoUpdate(info) {
   if (caAtualizando) return; // clique duplo nao dispara duas trocas
   if (!DOM.varianteCanalCompativel(info, VARIANTE)) {
     registrar("update-erro", "canal de outra variante recusado (" + VARIANTE + ")");
-    st.textContent = "Atualizacao recusada: o canal serve outra variante do ORBE. " +
+    st.textContent = "Atualizacao recusada: o canal serve outra variante do PixelOrbit. " +
       "Nada foi alterado; sua variante (" + VARIANTE + ") continua instalada.";
     return;
   }
@@ -1350,16 +1350,16 @@ function caCheckUpdate(manual) {
       if (pend && !caNewer(pend, CA_VERSION)) {
         try { localStorage.removeItem(PENDING_KEY); localStorage.removeItem("carrossel_pending_update"); } catch (e2) {}
         pend = null;
-        if (!manual) status("ORBE atualizado para a " + CA_DISPLAY + ".", "ok");
+        if (!manual) status("PixelOrbit atualizado para a " + CA_DISPLAY + ".", "ok");
       }
       if (info && info.version && caNewer(info.version, CA_VERSION) &&
           !DOM.varianteCanalCompativel(info, VARIANTE)) {
         registrar("update-erro", "canal de outra variante nao oferecido (" + VARIANTE + ")");
-        if (manual) status("A versao do canal e de outra variante do ORBE; " +
+        if (manual) status("A versao do canal e de outra variante do PixelOrbit; " +
           "sua variante (" + VARIANTE + ") nao foi alterada.", "erro",
           "UPDATE_VARIANTE_DIVERGENTE");
       } else if (info && info.version && caNewer(info.version, CA_VERSION)) {
-        $("updateTopTitle").textContent = "ORBE " +
+        $("updateTopTitle").textContent = "PixelOrbit " +
           (info.name || ("v" + info.version)) + " disponível — você está na " + CA_DISPLAY;
         $("updateTopNotes").textContent = info.notes || "";
         renderChangelog(info.changelog || (info.notes ? [info.notes] : []),
@@ -1483,9 +1483,9 @@ function enviarCorrecao() {
   var texto = $("corrTexto").value.trim();
   if (!texto) { status("Escreve o problema ou a sugestao antes de enviar.", "erro"); return; }
   var host = hostAtual() === "PPRO" ? "Premiere" : "After Effects";
-  var titulo = "[ORBE " + CA_DISPLAY + "] " + (tipo === "problema" ? "Problema" : "Sugestao") +
+  var titulo = "[PixelOrbit " + CA_DISPLAY + "] " + (tipo === "problema" ? "Problema" : "Sugestao") +
     " - " + texto.split("\n")[0].slice(0, 70);
-  var corpo = texto + "\n\n---\nORBE " + CA_DISPLAY + " | " + host +
+  var corpo = texto + "\n\n---\nPixelOrbit " + CA_DISPLAY + " | " + host +
     " | Modo: " + $("modo").value +
     ($("corrNome").value.trim() ? " | De: " + $("corrNome").value.trim() : "");
   // Diagnostico so entra com consentimento explicito (caixa marcada).
@@ -1516,7 +1516,7 @@ function enviarCorrecao() {
     return r.json();
   }).then(function () {
     $("corrTexto").value = "";
-    status("Recebido! Obrigado por ajudar a deixar o ORBE redondo.", "ok");
+    status("Recebido! Obrigado por ajudar a deixar o PixelOrbit redondo.", "ok");
   }).catch(function (e) {
     status("Nao consegui enviar (" + e.message + "). Confira o token em Acesso privado.", "erro");
   });
@@ -1814,7 +1814,7 @@ function init() {
       status($("ghToken").value.trim() ? "Acesso privado salvo neste computador." : "Acesso privado removido.");
     });
     ligar("btnGerarChave", "click", function () {
-      var url = "https://github.com/settings/tokens/new?description=ORBE%20atualizacao&scopes=repo";
+      var url = "https://github.com/settings/tokens/new?description=PixelOrbit%20atualizacao&scopes=repo";
       if (abrirLinkExterno(url, "gerar a chave")) {
         status("Gere a chave na pagina que abriu, copie e cole no campo acima. So uma vez.");
       }
@@ -1922,23 +1922,23 @@ function init() {
         }
         var maior = parseInt(String(out.versaoAE || "0").split(".")[0], 10);
         if (maior && maior < 22) {
-          status("Seu After Effects e anterior ao 2022: o ORBE precisa do AE 2022 ou mais novo. " +
+          status("Seu After Effects e anterior ao 2022: o PixelOrbit precisa do AE 2022 ou mais novo. " +
                  "Atualize o programa para criar carrosseis.", "erro");
           ["btnCriar", "btnCriarTexto"].forEach(function (id) {
             var b = $(id); if (b) b.disabled = true;
           });
         } else if (out.recursos && out.recursos.projetoAberto === false) {
-          status("Abra ou crie um projeto no After Effects para usar o ORBE.");
+          status("Abra ou crie um projeto no After Effects para usar o PixelOrbit.");
         }
       } else {
         el.textContent = "fora do AE";
         status("Não consegui falar com o After Effects. Abra o painel dentro do AE " +
-               "(Janela > Extensões > ORBE) e tente de novo.", "erro", out.code);
+               "(Janela > Extensões > PixelOrbit) e tente de novo.", "erro", out.code);
       }
     }, 15000);
   });
 }
-// ---------- Onboarding completo (Alpha 0.53) ----------
+// ---------- Onboarding completo (Alpha 0.53; nome PixelOrbit na 0.54) ----------
 // Tour guiado da primeira execucao: spotlight + coach mark NAO-modal
 // (o painel continua clicavel por baixo; pular sempre visivel, Esc
 // pula). Passos/textos PT-EN puros no domain.js, na ordem real do
