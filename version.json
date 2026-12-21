@@ -1,15 +1,15 @@
 {
-  "name": "Alpha 0.55",
-  "version": "0.55.0",
-  "notes": "PixelOrbit Alpha 0.55: tema grafite escurecido + verde-limao (so visual; funcoes, onboarding e variantes iguais). Headline opcional.",
+  "name": "Alpha 0.56",
+  "version": "0.56.0",
+  "notes": "PixelOrbit Alpha 0.56: mega revisao - atualizacao a prova de falha (estados claros, sucesso so com versao conferida no disco, aviso de reiniciar persistente), instalador conferindo versao. Headline opcional.",
   "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
   "sha256": {
-    "CSXS/manifest.xml": "d674706e90f0292f0b930f7b51748652b36d6594cfa195d4b7d2b44b1cbebffd",
-    "client/index.html": "62bf6103757ce966df27468499885e08e23d07002e0b33637343ee18b572fe86",
+    "CSXS/manifest.xml": "fd39150bc6d80ec618641b643b3aa6978ef02c7cb576de288d8e25b724854d5d",
+    "client/index.html": "99c17c9e8458ae996509e1c18350170a2a65d617f2eea59a0822a234a79d183d",
     "client/CSInterface.js": "5654cb2f001cefc1191fb7fe4e9765737be0a8b85a0f5ef8e43018a0e296df14",
-    "client/domain.js": "124370f631776680a917138436713be8fd6d1b770da68c36d497abd311a8f593",
-    "client/main.js": "bcfbbcb9ebb1c796b58f45381640b643e19507ef0b04c4e5e213f131e2d8d5b6",
-    "client/style.css": "73510c0863ac83a51387ed4be08723ac3282fbd1f14be0c24d149ea6ff2a64f0",
-    "host/hostscript.jsx": "f26596d7f585e7856faec1d65467151a84670471147d2517a6c0b581d859c6e7"
+    "client/domain.js": "5f92990e8375cb3b44e69f364d10f453fd31a7f04638329a02716e42613aaeb6",
+    "client/main.js": "0553cfe57d347c4bcce766a0929d74063492a26e729cc17e7f97f8d2ada692c1",
+    "client/style.css": "cb6f7a71926f1ba4706b8b099ccefdff9861e2d8234cb7774173452231d6082a",
+    "host/hostscript.jsx": "b3330bd96e9c784c234eed85b1d3d6122d14d00a108940a2fcb84f68c2d25101"
   }
 }
