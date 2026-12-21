@@ -367,10 +367,10 @@
       p("criar", "criar", "#btnCriar",
         ["6 · Criar o carrossel na sua comp",
          "Criar carrossel monta uma comp exclusiva dentro do seu projeto, com as mídias guardadas e tudo editável na camada CONTROLE. Sua comp e seus arquivos originais não são alterados, e nada é renderizado sem você mandar.",
-         "No Premiere, o mesmo botão cria via Dynamic Link com o After Effects."],
+         "O PixelOrbit vive só no After Effects: é aqui que o carrossel nasce e fica editável."],
         ["6 · Create the carousel in your comp",
          "Create carousel builds an exclusive comp inside your project, with your media stored and everything editable on the CONTROLE layer. Your comp and original files are untouched, and nothing renders unless you ask.",
-         "In Premiere, the same button creates via Dynamic Link with After Effects."]),
+         "PixelOrbit lives in After Effects only: this is where the carousel is created and stays editable."]),
       p("desfazer", "criar", "#maisAcoes",
         ["7 · Desfazer é um Ctrl+Z só",
          "A criação inteira entra num grupo de desfazer só: um Ctrl+Z (Cmd+Z no Mac) desfaz tudo. Para tirar só o carrossel depois, abra esta área acima do Criar e use Remover carrossel criado — o resto do projeto fica.",
@@ -413,6 +413,9 @@
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.57", notas: [
+      "Correção de host: o PixelOrbit é só do After Effects e não aparece mais no menu Extensões do Premiere, onde ele não funciona. Nada mudou nas funções do After Effects."
+    ] },
     { versao: "Alpha 0.56", notas: [
       "Mega revisão: atualização à prova de falha — estados claros (verificando/baixando/conferindo/gravando), sucesso só depois de conferir a versão gravada no disco, aviso de reiniciar persistente mesmo sem internet e diagnóstico com estado da atualização.",
       "Instalador alternativo confere a versão instalada no disco antes de declarar sucesso; falha restaura a anterior."

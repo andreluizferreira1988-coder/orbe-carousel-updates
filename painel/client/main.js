@@ -337,7 +337,7 @@ function coletar() {
   var duracao = parseFloat($("duracao").value);
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var cfg = {
-    versao: "0.56.0",
+    versao: "0.57.0",
     modoLeve: !!modoLeve,
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
@@ -1081,8 +1081,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.56.0";
-var CA_DISPLAY = "Alpha 0.56";
+var CA_VERSION = "0.57.0";
+var CA_DISPLAY = "Alpha 0.57";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/CSInterface.js",
                    "client/domain.js", "client/main.js", "client/style.css",
@@ -1197,7 +1197,7 @@ function caAvisoReiniciarPendente() {
   if (!pend || !caNewer(pend, CA_VERSION)) return false;
   var box = $("updateTop"); if (!box) return false;
   $("updateTopTitle").textContent = "PixelOrbit atualizado — falta reiniciar";
-  $("updateTopNotes").textContent = "A versao " + pend + " ja esta gravada no disco. Feche e reabra o After Effects/Premiere para ela entrar; ate la o painel continua na " + CA_DISPLAY + ".";
+  $("updateTopNotes").textContent = "A versao " + pend + " ja esta gravada no disco. Feche e reabra o After Effects para ela entrar; ate la o painel continua na " + CA_DISPLAY + ".";
   box.style.display = "block";
   var btn = $("btnUpdateNow"); if (btn) btn.style.display = "none";
   var fechar = $("btnUpdateTopClose");
@@ -1431,7 +1431,7 @@ function caCheckUpdate(manual) {
           if (!confirmouFechar) {
             confirmouFechar = true;
             $("updateTopStatus").textContent =
-              "Antes de atualizar, feche o After Effects e o Premiere (o painel esta aberto agora). " +
+              "Antes de atualizar, feche o After Effects (o painel esta aberto agora). " +
               "Clique em Atualizar agora de novo para continuar — ao terminar, reinicie o programa.";
             return;
           }
