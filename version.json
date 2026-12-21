@@ -1,15 +1,15 @@
 {
-  "name": "Alpha 0.53",
-  "version": "0.53.0",
-  "notes": "ORBE Alpha 0.53: onboarding completo na primeira execucao - tour guiado do arrastar fotos ao criar carrossel, pulavel, nao repete. Headline opcional.",
+  "name": "Alpha 0.55",
+  "version": "0.55.0",
+  "notes": "PixelOrbit Alpha 0.55: tema grafite escurecido + verde-limao (so visual; funcoes, onboarding e variantes iguais). Headline opcional.",
   "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
   "sha256": {
-    "CSXS/manifest.xml": "506831e898e7d30fdeb653696c70b9c1a16145cc001ca4deb44003d91f004375",
-    "client/index.html": "3c223369eff63a3b837d0cc870d67bfe86ae6c1ba1448b1a66d1b6288d6416bd",
+    "CSXS/manifest.xml": "d674706e90f0292f0b930f7b51748652b36d6594cfa195d4b7d2b44b1cbebffd",
+    "client/index.html": "62bf6103757ce966df27468499885e08e23d07002e0b33637343ee18b572fe86",
     "client/CSInterface.js": "5654cb2f001cefc1191fb7fe4e9765737be0a8b85a0f5ef8e43018a0e296df14",
-    "client/domain.js": "b5b6e85aacff54bb203f9dd439c6d06c629608964d4bb934bc334a91b2b061d7",
-    "client/main.js": "db0bbe2b33ad8a906f64a17b09312eafd0c3a894b5f85c66218bb5eacffbc858",
-    "client/style.css": "3d318f49df55039e8ae66ace84432a7d7718c86f6e1c2ae1a01a1c3d479b2009",
-    "host/hostscript.jsx": "eb5c0dd523a5fd6332aeda75db3bf9e3a16c71d76991f3538c32e8e5feb61d12"
+    "client/domain.js": "124370f631776680a917138436713be8fd6d1b770da68c36d497abd311a8f593",
+    "client/main.js": "bcfbbcb9ebb1c796b58f45381640b643e19507ef0b04c4e5e213f131e2d8d5b6",
+    "client/style.css": "73510c0863ac83a51387ed4be08723ac3282fbd1f14be0c24d149ea6ff2a64f0",
+    "host/hostscript.jsx": "f26596d7f585e7856faec1d65467151a84670471147d2517a6c0b581d859c6e7"
   }
 }
