@@ -1,15 +1,1 @@
-{
-  "name": "Alpha 0.56",
-  "version": "0.56.0",
-  "notes": "PixelOrbit Alpha 0.56: mega revisao - atualizacao a prova de falha (estados claros, sucesso so com versao conferida no disco, aviso de reiniciar persistente), instalador conferindo versao. Headline opcional.",
-  "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
-  "sha256": {
-    "CSXS/manifest.xml": "fd39150bc6d80ec618641b643b3aa6978ef02c7cb576de288d8e25b724854d5d",
-    "client/index.html": "99c17c9e8458ae996509e1c18350170a2a65d617f2eea59a0822a234a79d183d",
-    "client/CSInterface.js": "5654cb2f001cefc1191fb7fe4e9765737be0a8b85a0f5ef8e43018a0e296df14",
-    "client/domain.js": "5f92990e8375cb3b44e69f364d10f453fd31a7f04638329a02716e42613aaeb6",
-    "client/main.js": "0553cfe57d347c4bcce766a0929d74063492a26e729cc17e7f97f8d2ada692c1",
-    "client/style.css": "cb6f7a71926f1ba4706b8b099ccefdff9861e2d8234cb7774173452231d6082a",
-    "host/hostscript.jsx": "b3330bd96e9c784c234eed85b1d3d6122d14d00a108940a2fcb84f68c2d25101"
-  }
-}
+{"name":"Alpha 0.57","version":"0.57.0","notes":"PixelOrbit Alpha 0.57: correcao de host - so After Effects; nao aparece mais no menu Extensoes do Premiere.","page":"https://github.com/andreluizferreira1988-coder/orbe-carousel-updates","sha256":{"CSXS/manifest.xml":"a4469594d65659f91377438ac5a85213cc9a362ac140e5a2702563b4d54e33a0","client/index.html":"b3abef421eb09d30771197eeb1f6ab5906bbabbac23a758aca078767500bb102","client/CSInterface.js":"5654cb2f001cefc1191fb7fe4e9765737be0a8b85a0f5ef8e43018a0e296df14","client/domain.js":"70e68852642758b8d5260cf82e1575733c1d4dcf6c0b0f971432cf3c300914b4","client/main.js":"10615584c96034ff7d412e35dcae13b1d72585727e7fc0c1776d6f8a059518dd","client/style.css":"9363d375989e4696262f74418fc063c2f693d6ee2b63b6ec16deb2626496d507","host/hostscript.jsx":"314e5ea9bbce283783a411053a81d56ef3d98d7cb034f188634419c27857ff1b"}}
