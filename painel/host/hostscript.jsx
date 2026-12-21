@@ -1,4 +1,4 @@
-// PixelOrbit Carousel Studio Alpha 0.57 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
+// PixelOrbit Carousel Studio Alpha 0.61 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
 // Plugin separado do PixelFlow. Modos: cilindro, hexagono, linear (Apple),
 // texto3d e slides. Expressoes universais (indice, nao nome localizado).
 // Referencias de comportamento estudadas: tutoriais publicos de carrossel 3D /
@@ -66,9 +66,9 @@ var CARROSSEL = (function () {
             textcarousel: "texto3d" },
         tamanhoCard: function (W, H, aspecto) {
             aspecto = aspecto || 0.8;
-            var cardH = (W > H ? H * 0.74 : H * 0.6);
+            var cardH = (W > H ? H * 0.58 : H * 0.5);
             var cardW = cardH * aspecto;
-            if (cardW > W * 0.78) { cardW = W * 0.78; cardH = cardW / aspecto; }
+            if (cardW > W * 0.54) { cardW = W * 0.54; cardH = cardW / aspecto; }
             return { w: Math.round(cardW), h: Math.round(cardH) };
         },
         canonico: function (v) {
@@ -321,7 +321,26 @@ var CARROSSEL = (function () {
         return layer;
     }
     var cacheMidia = {};
+    // Midia arrastada pode chegar como URI file:///C:/...%20foto.jpg:
+    // File(URI) nao acha o arquivo e o card nascia sem a foto, calado
+    // (so aviso). Normaliza igual ao caminho da extensao (0.58).
+    function caminhoMidiaSistema(bruto) {
+        var caminho = String(bruto == null ? "" : bruto);
+        if (!/^file:/i.test(caminho)) return caminho;
+        caminho = caminho.replace(/^file:/i, "").replace(/\\/g, "/");
+        if (/^\/\/localhost(?=\/|$)/i.test(caminho))
+            caminho = caminho.replace(/^\/\/localhost/i, "");
+        else if (/^\/\/\//.test(caminho))
+            caminho = caminho.replace(/^\/+/, "/");
+        try { caminho = decodeURIComponent(caminho); }
+        catch (eDec) {
+            try { caminho = decodeURI(caminho); } catch (eDec2) {}
+        }
+        caminho = caminho.replace(/^\/+([A-Za-z]:\/)/, "$1");
+        return caminho;
+    }
     function importar(caminho, pasta, avisos) {
+        caminho = caminhoMidiaSistema(caminho);
         if (!caminho) return null;
         if (cacheMidia[caminho]) return cacheMidia[caminho];
         var arquivo = new File(caminho);
@@ -397,8 +416,8 @@ var CARROSSEL = (function () {
             layer.name = "MIDIA";
             encaixar(layer, item, w, h, w / 2, h / 2, dur, cfg);
         } else {
-            forma(comp, "Fundo midia", "retangulo", w, h, 0, mix(cores.fundo, cores.destaque, 0.22), 100, w / 2, h / 2);
-            forma(comp, "Circulo", "elipse", w * 0.95, w * 0.95, 0, cores.destaque, 32, w * 0.82, h * 0.2);
+            forma(comp, "Fundo midia", "retangulo", w, h, 0, mix([1, 1, 1], cores.destaque, 0.16), 100, w / 2, h / 2);
+            forma(comp, "Circulo", "elipse", w * 0.95, w * 0.95, 0, cores.destaque, 18, w * 0.82, h * 0.2);
             textoPonto(comp, "Numero", pad(i + 1), w / 2, h * 0.58, cfg, w * 0.42, cores.destaque,
                        ParagraphJustification.CENTER_JUSTIFY);
         }
@@ -412,10 +431,11 @@ var CARROSSEL = (function () {
             Math.round(w), Math.round(h), 1, dur, 30);
         comp.parentFolder = pasta;
         var temMidia = !!slide.imagem;
-        var corTexto = temMidia ? [1, 1, 1] : cores.texto;
+        var lumTexto = 0.2126 * cores.texto[0] + 0.7152 * cores.texto[1] + 0.0722 * cores.texto[2];
+        var corTexto = temMidia ? [1, 1, 1] : (lumTexto > 0.6 ? [0.11, 0.11, 0.12] : cores.texto);
         if (!op.transparente) {
             forma(comp, "Fundo card", "retangulo", w, h, Math.min(42, w * 0.06),
-                  i % 2 ? mix(cores.fundo, cores.destaque, 0.1) : cores.fundo, 100, w / 2, h / 2);
+                  i % 2 ? mix([1, 1, 1], cores.destaque, 0.14) : mix([1, 1, 1], cores.destaque, 0.07), 100, w / 2, h / 2);
             var midia = criarMidia(cfg, slide, i, w, h, dur, pasta, avisos);
             var camadaMidia = comp.layers.add(midia);
             camadaMidia.name = "Midia do card";
@@ -466,7 +486,11 @@ var CARROSSEL = (function () {
                 });
             } catch (eCard) {} }
         }
-        var comTextos = !(cfg.opcoes && cfg.opcoes.textos === false);
+        // Card transparente = texto 3D: a palavra E o card. Se o usuario
+        // desligou "Textos nos cards" p/ foto, o anel de texto nao pode
+        // nascer invisivel (bug 0.58): aqui texto sempre entra.
+        var comTextos = !!op.transparente ||
+            !(cfg.opcoes && cfg.opcoes.textos === false);
         var baseY = op.transparente ? h * 0.3 : h * 0.52;
         if (comTextos && slide.kicker) {
             var kick = textoPonto(comp, "Kicker", String(slide.kicker).toUpperCase(),
@@ -505,7 +529,7 @@ var CARROSSEL = (function () {
         var comp = app.project.items.addComp("Verso dos cards", Math.round(w), Math.round(h), 1, dur, 30);
         comp.parentFolder = pasta;
         forma(comp, "Fundo verso", "retangulo", w, h, Math.min(42, w * 0.06),
-              mix(cores.fundo, cores.destaque, 0.3), 100, w / 2, h / 2);
+              mix([1, 1, 1], cores.destaque, 0.12), 100, w / 2, h / 2);
         forma(comp, "Anel verso", "elipse", w * 0.62, w * 0.62, 0, cores.destaque, 26, w / 2, h / 2);
         forma(comp, "Anel verso 2", "elipse", w * 0.4, w * 0.4, 0, cores.destaque, 30, w / 2, h / 2);
         textoPonto(comp, "Handle verso", cfg.handle || cfg.titulo || "", w / 2, h * 0.53, cfg,
@@ -514,6 +538,16 @@ var CARROSSEL = (function () {
     }
     function fundoPrincipal(cfg, comp) {
         var cores = cfg._cores, W = comp.width, H = comp.height;
+        // 0.60: fundo transparente/limpo e o padrao (print do Andre:
+        // fundo azul bizarro). So pinta fundo/brilhos se ele ligar
+        // "Fundo da composicao" no painel.
+        if (!(cfg.opcoes && cfg.opcoes.fundoComp)) {
+            if (cfg.handle) {
+                textoPonto(comp, "Handle", cfg.handle, W / 2, H * 0.055, cfg,
+                    Math.max(26, W * 0.032), cores.texto, ParagraphJustification.CENTER_JUSTIFY);
+            }
+            return null;
+        }
         var solid = comp.layers.addSolid(cores.fundo, "Fundo", W, H, 1, comp.duration);
         var glow = forma(comp, "Brilho destaque", "elipse", W * 1.15, W * 1.15, 0,
                          cores.destaque, 20, W * 0.85, H * 0.08);
@@ -666,12 +700,13 @@ var CARROSSEL = (function () {
     }
     function chaoReflexo(cfg, comp, W, H, dur, yChao) {
         var p = premium(cfg); if (!p.ativo || !p.reflexo) return;
+        if (!(cfg.opcoes && cfg.opcoes.fundoComp)) return;
         var cores = cfg._cores;
         var chao = comp.layers.addSolid(mix(cores.fundo, cores.destaque, 0.08), "Chao reflexivo", W, H, 1, dur);
         chao.threeDLayer = true;
         prop(chao, "ADBE Position").setValue([W / 2, yChao, 0]);
         tentar(function () { prop(chao, "ADBE Rotate X").setValue(-90); });
-        prop(chao, "ADBE Scale").setValue([260, 260]);
+        prop(chao, "ADBE Scale").setValue([260, 260, 100]);
         tentar(function () {
             var g = chao.property("ADBE Material Options Group");
             tentar(function () { g.property("ADBE Accepts Shadows").setValue(2); }); // so sombra
@@ -783,6 +818,11 @@ var CARROSSEL = (function () {
             propriedade.setValueAtTime(dur, sinal * total * giro);
         }
     }
+    // CAUSA 0.60: escala de camada 3D tem dimensao 3. Expressao [s,s]
+    // no anel/linear/texto3d gerava expressionError em todo card, o
+    // conferirExpressoes barrava o Pronto e o rollback apagava a
+    // criacao inteira ("nao criou de nenhuma forma"). 3D = [s,s,s];
+    // circular2d/caminho/grade sao 2D e seguem [s,s].
     function criarAnel(cfg, itens, verso, pasta, avisos, compExistente) {
         var comp = compAlvo(cfg, pasta, compExistente);
         var W = comp.width, H = comp.height, dur = duracaoAlvo(cfg, comp, compExistente);
@@ -792,7 +832,7 @@ var CARROSSEL = (function () {
             var lado = vertical ? tam.h : tam.w;
             raio = (lado / 2) / Math.tan(Math.PI / Math.max(3, n));
         } else {
-            raio = Math.max((vertical ? tam.h : tam.w) * 0.95,
+            raio = Math.max((vertical ? tam.h : tam.w) * 0.78,
                             (vertical ? tam.h : tam.w) * n / (2 * Math.PI) * 1.1);
         }
         raio *= (1 + (cfg.espacamento || 0));
@@ -842,6 +882,11 @@ var CARROSSEL = (function () {
                             tint.property(3).setValue(88);
                         });
                         prop(borda3d, "ADBE Opacity").setValue(96);
+                        tentar(function () { setExpression(prop(borda3d, "ADBE Opacity"),
+                            "var c=thisComp.layer('CONTROLE');var rot=c.effect('Rotacao')(1)+" +
+                            "c.effect('DeslocamentoInicial')(1);var a=degreesToRadians(rot+" +
+                            (i * passo) + ");96*clamp(linear(Math.cos(a),0.05,0.45,0,1),0,1);",
+                            "opacidade da espessura"); });
                     } catch (eEsp) {} }
                 }
                 var extra = camadas[v].verso ? 180 : 0;
@@ -862,10 +907,14 @@ var CARROSSEL = (function () {
                     "var f=(Math.cos(a)+1)/2;var eg=c.effect('EscalaGlobal')(1);" +
                     "var ef=c.effect('EscalaFundo')(1);var ex=c.effect('Expoente')(1);" +
                     "var s=eg*(ef+(100-ef)*Math.pow(f,ex))/100" +
-                    (premium(cfg).entrada ? "*sp" : "") + ";[s,s];", "escala do card"); } catch (eEsc) {}
-                try { setExpression(prop(rig, "ADBE Opacity"), base + (verso
-                    ? "clamp(linear(Math.cos(a),-0.25,0.35,0,100),0,100);"
-                    : "clamp(linear(Math.cos(a),-1,1,c.effect('OpacidadeFundo')(1),100),0,100);"), "opacidade do card"); } catch (eOp) {}
+                    (premium(cfg).entrada ? "*sp" : "") + ";[s,s,s];", "escala do card"); } catch (eEsc) {}
+                // 0.60: frente some antes de virar de costas (texto
+                // espelhado do print); verso so aparece ja de costas,
+                // legivel. Antes o teste era o objeto verso (truthy p/
+                // todas as camadas) e a espessura nao tinha fade.
+                try { setExpression(prop(rig, "ADBE Opacity"), base +
+                    "clamp(linear(Math.cos(a),0.05,0.45,0,100),0,100);",
+                    "opacidade do card"); } catch (eOp) {}
             }
         }
         try { pRot = controle.property('ADBE Effect Parade').property('Rotacao').property(1); } catch (eR) {}
@@ -915,7 +964,7 @@ var CARROSSEL = (function () {
             if (exponencial) {
                 setExpression(prop(rig, "ADBE Scale"), base +
                     "var eg=c.effect('EscalaGlobal')(1);" +
-                    "var s=clamp(eg*Math.pow(1.85,x/" + passo + "),14,210);[s,s];", "escala do card");
+                    "var s=clamp(eg*Math.pow(1.85,x/" + passo + "),14,210);[s,s,s];", "escala do card");
                 setExpression(prop(rig, "ADBE Opacity"), base +
                     "var of=c.effect('OpacidadeFundo')(1);" +
                     "clamp(linear(Math.abs(x),0," + eixo + "*0.62,100,of),of,100);", "opacidade do card");
@@ -924,7 +973,7 @@ var CARROSSEL = (function () {
                     "var eg=c.effect('EscalaGlobal')(1);var ef=c.effect('EscalaFundo')(1);" +
                     "var ex=c.effect('Expoente')(1);" +
                     "var f=clamp(1-Math.abs(x)/(" + eixoExpr + "*0.55),0,1);" +
-                    "var s=eg*(ef+(100-ef)*Math.pow(f,ex))/100;[s,s];", "escala do card");
+                    "var s=eg*(ef+(100-ef)*Math.pow(f,ex))/100;[s,s,s];", "escala do card");
                 setExpression(prop(rig, "ADBE Opacity"), base +
                     "var of=c.effect('OpacidadeFundo')(1);" +
                     "clamp(linear(Math.abs(x),0," + eixoExpr + "*0.6,100,of),of,100);", "opacidade do card");
@@ -1268,6 +1317,9 @@ var CARROSSEL = (function () {
         if (MAPA_MODOS[cfg.modo]) {
             if (cfg.modo === "cccylinder") { cfg.opcoes = cfg.opcoes || {}; cfg.opcoes.curvatura = 100; }
             cfg.modoOriginal = cfg.modo; cfg.modo = MAPA_MODOS[cfg.modo];
+        }
+        if (cfg.modo === "texto3d") {
+            cfg.opcoes = cfg.opcoes || {}; cfg.opcoes.textos = true;
         }
         passoAtual = "preparar dados";
         // Preflight: dado invalido vira codigo claro, nunca excecao crua
@@ -1654,26 +1706,46 @@ var CARROSSEL = (function () {
         if (typeof comp.saveFrameToPng !== "function") {
             throw erro("HOST_SEM_RECURSO", "Esta versao do After Effects nao tem saveFrameToPng (precisa AE 2022+ atualizado).");
         }
-        var frames = Math.max(8, Math.min(48, dados.frames || 24));
+        var frames = Math.max(8, Math.min(32, dados.frames || 16));
         var pasta = new Folder(Folder.temp.fsName + "/carrossel-preview-" + new Date().getTime());
-        if (!pasta.exists) pasta.create();
-        var arquivos = [], i;
+        if (!pasta.exists) {
+            var criou = false;
+            try { criou = pasta.create(); } catch (ePasta) {}
+            if (!criou && !pasta.exists) {
+                throw erro("PREVIEW_FALHOU",
+                    "Nao consegui criar a pasta temporaria do preview em " +
+                    Folder.temp.fsName + ". Confira permissao de escrita e tente de novo.");
+            }
+        }
+        var arquivos = [], i, enfileirados = 0, ultimoErro = "";
         var fatorAnterior = null;
-        tentar(function () { fatorAnterior = comp.resolutionFactor; comp.resolutionFactor = [2, 2]; });
+        // Preview menor e mais leve: 1/3 da resolucao, 16 frames.
+        tentar(function () { fatorAnterior = comp.resolutionFactor; comp.resolutionFactor = [3, 3]; });
         try {
             for (i = 0; i < frames; i++) {
                 var t = comp.duration * i / frames;
                 var arquivo = new File(pasta.fsName + "/frame-" + pad(i) + ".png");
-                comp.saveFrameToPng(t, arquivo);
-                arquivos.push(arquivo.fsName);
+                try {
+                    comp.saveFrameToPng(t, arquivo);
+                    arquivos.push(arquivo.fsName);
+                    enfileirados++;
+                } catch (eFrame) {
+                    ultimoErro = String(eFrame && eFrame.message || eFrame);
+                }
             }
         } finally {
-            // Nunca deixar a comp do usuario em meia resolucao.
+            // Nunca deixar a comp do usuario em resolucao reduzida.
             if (fatorAnterior) tentar(function () { comp.resolutionFactor = fatorAnterior; });
         }
+        if (!enfileirados) {
+            throw erro("PREVIEW_FALHOU",
+                "O After Effects nao aceitou renderizar os frames do preview" +
+                (ultimoErro ? " (" + ultimoErro + ")" : "") +
+                ". Confira Preferencias > Scripting e tente de novo.");
+        }
         return stringify({ ok: true, pasta: pasta.fsName, arquivos: arquivos,
-                           duracao: comp.duration, frames: frames,
-                           message: "Renderizando " + frames + " frames do preview..." });
+                           duracao: comp.duration, frames: enfileirados,
+                           message: "Renderizando " + enfileirados + " frames do preview..." });
     }
 
     // Exportar JSON sem truncar arquivo de ninguem: open("w") apaga o
