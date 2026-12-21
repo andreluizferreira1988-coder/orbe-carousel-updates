@@ -1,4 +1,4 @@
-// ORBE Carousel Studio Alpha 0.53 - motor ExtendScript (ES3)
+// PixelOrbit Carousel Studio Alpha 0.55 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
 // Plugin separado do PixelFlow. Modos: cilindro, hexagono, linear (Apple),
 // texto3d e slides. Expressoes universais (indice, nao nome localizado).
 // Referencias de comportamento estudadas: tutoriais publicos de carrossel 3D /
@@ -1192,7 +1192,7 @@ var CARROSSEL = (function () {
         var conjunto = [], i, j, k;
         for (i = 0; i < itens.length; i++) conjunto.push(itens[i]);
         conjunto.push(pasta);
-        app.beginUndoGroup("ORBE: Remover carrossel");
+        app.beginUndoGroup("PixelOrbit: Remover carrossel");
         try {
             // Camadas em outras comps que apontam p/ comps do ORBE saem junto
             // (ex.: a camada na comp do usuario no modo selecionadas).
@@ -1309,7 +1309,7 @@ var CARROSSEL = (function () {
         var itensAntes = [], qi;
         for (qi = 1; qi <= app.project.numItems; qi++) itensAntes.push(app.project.item(qi));
         var camadaNaCompDele = null;
-        app.beginUndoGroup("ORBE: Criar carrossel");
+        app.beginUndoGroup("PixelOrbit: Criar carrossel");
         try {
             var renderComps = [], mensagem = "", pastaNome = "", pastaCriada = null;
             if (selecionadas) {
@@ -1509,7 +1509,7 @@ var CARROSSEL = (function () {
                 "Crie o carrossel de novo antes de atualizar as midias.");
         }
         var pastaCards = acharNaPasta(pasta, "Cards e midias");
-        app.beginUndoGroup("ORBE: Atualizar midias");
+        app.beginUndoGroup("PixelOrbit: Atualizar midias");
         try {
             for (var i = 0; i < dados.slides.length; i++) {
                 var caminho = dados.slides[i].imagem;
