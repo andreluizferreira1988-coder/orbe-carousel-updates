@@ -1,1 +1,15 @@
-{"name":"Alpha 0.57","version":"0.57.0","notes":"PixelOrbit Alpha 0.57: correcao de host - so After Effects; nao aparece mais no menu Extensoes do Premiere.","page":"https://github.com/andreluizferreira1988-coder/orbe-carousel-updates","sha256":{"CSXS/manifest.xml":"a4469594d65659f91377438ac5a85213cc9a362ac140e5a2702563b4d54e33a0","client/index.html":"b3abef421eb09d30771197eeb1f6ab5906bbabbac23a758aca078767500bb102","client/CSInterface.js":"5654cb2f001cefc1191fb7fe4e9765737be0a8b85a0f5ef8e43018a0e296df14","client/domain.js":"70e68852642758b8d5260cf82e1575733c1d4dcf6c0b0f971432cf3c300914b4","client/main.js":"10615584c96034ff7d412e35dcae13b1d72585727e7fc0c1776d6f8a059518dd","client/style.css":"9363d375989e4696262f74418fc063c2f693d6ee2b63b6ec16deb2626496d507","host/hostscript.jsx":"314e5ea9bbce283783a411053a81d56ef3d98d7cb034f188634419c27857ff1b"}}
+{
+  "name": "Alpha 0.61",
+  "version": "0.61.0",
+  "notes": "PixelOrbit Alpha 0.61: fundo transparente por padrao, sem texto espelhado, cards inteiros igual a previa, so After Effects, atualizacao sem converter variante.",
+  "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
+  "sha256": {
+    "CSXS/manifest.xml": "2adac8ede4d3a99c00d2a62ed6cc76cd59ef7b975a490ca383bbe13b1bff154b",
+    "client/index.html": "83d95d20e8fc45a1b78eed61ad79663dd1f2eea72736aabba39bff6926f87e57",
+    "client/CSInterface.js": "7a01fab0556916636ca1592bd0a2fada616013cd5a84a463443fee965bbb0f7f",
+    "client/domain.js": "c348f6622779c609d49bb8d39b8792f32b9a5b64965b831a6459b1a68e746da7",
+    "client/main.js": "038f4762f398eefd0d1e6fcde42a2b2b90c93303af93cd1d36af9ec9723624fb",
+    "client/style.css": "aff3a4769df7c194c4e26119c897d33f42677947683871a3d2932d0b9ae7b3da",
+    "host/hostscript.jsx": "ec0c3a17c35dcab6ad85b9e151b0f4a4419c7017930a6828866d9c3ce1d3451f"
+  }
+}
