@@ -1,4 +1,4 @@
-/* PixelOrbit — Carousel Studio · Alpha 0.61
+/* PixelOrbit — Carousel Studio · Alpha 0.62
    Tema aprovado 2026-12-21, escurecido na mesma 0.55: fundo #14171C,
    surface #1D2128, surface-2 #232932, inset #0F1216, linha #313844,
    grafite + verde-limão neon (identidade Pixel),
@@ -354,6 +354,7 @@ summary:focus-visible,.drop-midia:focus-visible,.gal-item:focus-visible{
 .pv-anim img{max-width:100%;max-height:300px;display:none;border-radius:10px}
 .pv-anim .hint{text-align:center;max-width:38ch;margin:0}
 .pv-controls{margin-top:11px;gap:10px;align-items:center}
+.pv-comp{margin:0}.pv-comp select{max-width:150px}
 .pv-controls input[type=range]{flex:1}
 #pvTempo{font-variant-numeric:tabular-nums;white-space:nowrap}
 

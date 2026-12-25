@@ -59,12 +59,22 @@ var TRIAL_DIAS = 90;
 // versoes anteriores nao baixava o CSInterface.js, entao o metodo de
 // abrir link pode faltar no cs mesmo com o main.js novo. Completa aqui.
 if (cs && typeof cs.openURLInDefaultBrowser !== "function" &&
-    typeof window !== "undefined" && window.__adobe_cep__ &&
-    typeof window.__adobe_cep__.openURLInDefaultBrowser === "function") {
+    typeof window !== "undefined") {
   cs.openURLInDefaultBrowser = function (url) {
     if (!url || !/^https?:\/\//i.test(String(url))) return false;
-    window.__adobe_cep__.openURLInDefaultBrowser(String(url));
-    return true;
+    try {
+      if (window.cep && window.cep.util &&
+          typeof window.cep.util.openURLInDefaultBrowser === "function") {
+        var res = window.cep.util.openURLInDefaultBrowser(String(url));
+        return !(res && res.err);
+      }
+    } catch (e) { return false; }
+    if (window.__adobe_cep__ &&
+        typeof window.__adobe_cep__.openURLInDefaultBrowser === "function") {
+      window.__adobe_cep__.openURLInDefaultBrowser(String(url));
+      return true;
+    }
+    return false;
   };
 }
 // Unico caminho de link externo do painel (contato e chave): nunca finge
@@ -117,8 +127,15 @@ var CANAL_BETA_KEY = "orbeCanalBeta." + VARIANTE;
 // BETATESTER que convivem no mesmo PC. Leitura cai na chave antiga sem
 // sufixo (instalacao anterior a 0.52) e a proxima gravacao migra.
 var SESSAO_KEY = "carrosselAE." + VARIANTE;
-var TOKEN_KEY = "carrossel_gh_token." + VARIANTE;
 var ERRO_KEY = "orbe_ultimo_erro." + VARIANTE;
+// 0.62: canal publico, sem token do GitHub guardado em texto puro no
+// localStorage (escopo repo era poder demais p/ baixar update).
+// Apaga o que versoes antigas guardaram, de todas as variantes.
+try {
+  ["carrossel_gh_token", "carrossel_gh_token.oficial",
+   "carrossel_gh_token.teste", "carrossel_gh_token.betatester"]
+    .forEach(function (k) { localStorage.removeItem(k); });
+} catch (eToken) {}
 var PENDING_KEY = "carrossel_pending_update." + VARIANTE;
 var VISUAL_KEY = "orbe_visual_v5." + VARIANTE;
 // (Alpha 0.61) Sem inferencia de "ja usava": sessao/presets salvos nao
@@ -353,7 +370,7 @@ function coletar() {
   var duracao = parseFloat($("duracao").value);
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var cfg = {
-    versao: "0.61.0",
+    versao: "0.63.0",
     modoLeve: !!modoLeve,
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
@@ -452,8 +469,17 @@ function chamarHostScript(script, cb, timeoutMs) {
   }
 }
 function chamarHost(fn, payload, cb, timeoutMs) {
-  var script = fn + '(decodeURIComponent("' +
-    encodeURIComponent(JSON.stringify(payload || {})) + '"))';
+  var script;
+  try {
+    script = (DOM && DOM.montarScriptHost)
+      ? DOM.montarScriptHost(fn, payload)
+      : fn + '(decodeURIComponent("' +
+        encodeURIComponent(JSON.stringify(payload || {})) + '"))';
+  } catch (eScript) {
+    cb(DOM.normalizarResposta({ ok: false, code: "HOST_INDISPONIVEL",
+      message: DOM.mensagemErro("HOST_INDISPONIVEL") }));
+    return;
+  }
   chamarHostScript(script, cb, timeoutMs);
 }
 function configAtual() {
@@ -738,6 +764,26 @@ function pvErro(msg, codigo) {
   if (img && !pv.frames.length) img.style.display = "none";
   status(msg, "erro", codigo || "PREVIEW_FALHOU");
 }
+function preencherCompsPreview(out) {
+  var sel = $("pvComp");
+  if (!sel) return;
+  sel.innerHTML = "";
+  (out.renderComps || []).forEach(function (nome) {
+    var o = document.createElement("option");
+    o.value = nome; o.textContent = nome;
+    sel.appendChild(o);
+  });
+  sel.disabled = !(out.renderComps && out.renderComps.length);
+}
+function compPreviewEscolhida() {
+  var sel = $("pvComp");
+  if (sel && sel.value && ultimoResultado &&
+      (ultimoResultado.renderComps || []).indexOf(sel.value) >= 0) {
+    return sel.value;
+  }
+  return ultimoResultado && ultimoResultado.renderComps &&
+    ultimoResultado.renderComps[0];
+}
 function gerarPreview(forcar) {
   if (!ultimoResultado || !ultimoResultado.renderComps ||
       !ultimoResultado.renderComps.length) {
@@ -745,8 +791,9 @@ function gerarPreview(forcar) {
            "SEM_COMP");
     return;
   }
+  var compPv = compPreviewEscolhida();
   var chavePv = (ultimoResultado.operacaoId || ultimoResultado.pasta || "") +
-    "|" + ultimoResultado.renderComps[0];
+    "|" + compPv;
   if (!forcar) {
     var emCache = pvCache.get(chavePv);
     if (emCache && emCache.frames.length) {
@@ -769,7 +816,7 @@ function gerarPreview(forcar) {
   $("btnPreview").disabled = true;
   status("Renderizando frames do preview animado no After Effects…");
   chamarHost("CARROSSEL_preview",
-    { comp: ultimoResultado.renderComps[0], frames: 16 }, function (out) {
+    { comp: compPv, frames: modoLeve ? 8 : 16 }, function (out) {
     if (!out.ok) {
       $("btnPreview").disabled = false;
       pvErro(out.message || "Falhou o preview animado.", out.code);
@@ -777,6 +824,14 @@ function gerarPreview(forcar) {
     }
     pv.duracao = out.duracao || 8;
     var arquivos = out.arquivos || [];
+    var restaurarFator = function () {
+      if (out.fatorAnterior) {
+        chamarHost("CARROSSEL_previewRestaurar",
+          { comp: out.comp || compPv, fatorAnterior: out.fatorAnterior },
+          function () {}, 15000);
+        out.fatorAnterior = null;
+      }
+    };
     if (!arquivos.length) {
       $("btnPreview").disabled = false;
       pvErro("O After Effects não devolveu frames do preview. " +
@@ -803,6 +858,7 @@ function gerarPreview(forcar) {
       var parcialUtil = prontos.length >= 8 && semProgresso >= 17;
       if (!completo && !parcialUtil && tentativas <= 100) return;
       clearInterval(espera);
+      restaurarFator();
       $("btnPreview").disabled = false;
       if (!prontos.length) {
         pvErro("Os frames do preview não saíram em 60s. Confira se scripts " +
@@ -862,46 +918,47 @@ function rr(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 function imgDoSlide(s) {
-  if (!s.imagem) return null;
-  var fs = pvFs();
-  if (!fs) return null;
+  if (!s.imagem || modoLeve) return null; // leve: sem ler imagem na previa
   try {
     var ext = extensaoMidia(s.imagem);
-    if (EXT_FOTO.indexOf(ext) < 0) return null; // video nunca vira base64 no Stage
+    if (EXT_FOTO.indexOf(ext) < 0) return null; // video nunca vira imagem no Stage
     var agora = Date.now();
     var emCache = stageImgCache.get(s.imagem);
-    // Revalida tamanho/mtime no maximo a cada 2s (nada de stat por frame):
-    // trocou o arquivo, a previa troca junto em ate 2s.
     if (emCache && agora - emCache.verificadoEm < 2000) return emCache.img;
-    var st = fs.statSync(s.imagem);
-    if (st.size > 25 * 1024 * 1024) return null;
-    var chave = st.size + "|" + (st.mtimeMs || 0);
-    if (emCache && emCache.chave === chave) {
-      emCache.verificadoEm = agora;
-      return emCache.img;
+    // Sem readFileSync/base64 (era ate 25MB por foto, cache de 12):
+    // a imagem carrega por file:// igual as miniaturas dos cards.
+    // stat so p/ teto de tamanho e invalidar cache se o arquivo trocar.
+    var chave = s.imagem;
+    var fs = pvFs();
+    if (fs) {
+      var st = fs.statSync(s.imagem);
+      if (st.size > 25 * 1024 * 1024) return null;
+      chave = st.size + "|" + (st.mtimeMs || 0);
+      if (emCache && emCache.chave === chave) {
+        emCache.verificadoEm = agora;
+        return emCache.img;
+      }
     }
     var img = new Image();
-    img.src = "data:image/" + (ext === "jpg" ? "jpeg" : ext) + ";base64," +
-      fs.readFileSync(s.imagem).toString("base64");
+    img.src = urlArquivo(s.imagem);
     stageImgCache.set(s.imagem, { img: img, chave: chave, verificadoEm: agora });
     return img;
   } catch (e) { return null; }
 }
-var PASTEIS = [[255,214,224],[255,236,196],[214,240,214],[205,228,255],[230,220,255],[255,222,205],[205,245,240],[240,230,210]];
-function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY, mini) {
+function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY, mini, alpha) {
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
   var squash = Math.max(0.25, Math.abs(Math.cos(rotY || 0)));
   ctx.scale(squash, 1);
-  ctx.globalAlpha = (0.45 + 0.55 * prof) * Math.max(0, Math.min(1, (Math.cos(rotY || 0) - 0.05) / 0.4));
-  /* shadowBlur e a parte cara do canvas: so no card da frente
-     (prof>0.9), nunca mini/reflexo/fundo; resto usa a elipse de
-     chao barata. Raio menor (12) = menos pixels borrados. */
-  if (!mini && prof > 0.9) {
+  ctx.globalAlpha = alpha == null ? (0.45 + 0.55 * prof) : alpha;
+  if (!mini && !modoLeve && prof > 0.9) {
     ctx.shadowColor = "rgba(0,0,0,0.18)"; ctx.shadowBlur = 12; ctx.shadowOffsetY = 8;
   }
   var img = imgDoSlide(s);
-  ctx.fillStyle = img ? "#ffffff" : rgba(PASTEIS[i % PASTEIS.length], 1);
+  // Base do card = cores.fundo + toque do destaque (igual ao motor),
+  // nao pastel inventado que ignorava a cor escolhida.
+  var baseCard = misturar(cfg.fundo, cfg.destaque, i % 2 ? 0.14 : 0.07);
+  ctx.fillStyle = img ? "#ffffff" : rgba(baseCard, 1);
   rr(ctx, -w / 2, -h / 2, w, h, Math.min(28, w * 0.12)); ctx.fill();
   ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
   ctx.save(); rr(ctx, -w / 2, -h / 2, w, h, Math.min(28, w * 0.12)); ctx.clip();
@@ -909,22 +966,86 @@ function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY, mini) {
     var esc = Math.max(w / img.naturalWidth, h / img.naturalHeight);
     ctx.drawImage(img, -img.naturalWidth * esc / 2, -img.naturalHeight * esc / 2,
                   img.naturalWidth * esc, img.naturalHeight * esc);
+  } else if (!s.imagem && !s.headline && !s.kicker && !s.sub && !s.tag) {
+    ctx.fillStyle = rgba(cfg.destaque, 0.9); ctx.textAlign = "center";
+    ctx.font = "800 " + w * 0.42 + "px Arial";
+    ctx.fillText(String(i + 1).padStart(2, "0"), 0, h * 0.16);
   }
   ctx.restore();
   if (cfg.textos !== false) {
-    ctx.fillStyle = "rgba(29,29,31,0.75)"; ctx.textAlign = "center";
-    ctx.font = "600 " + Math.max(12, w * 0.09) + "px -apple-system, Arial";
-    ctx.fillText(String(s.headline || ("Foto " + (i + 1))).substr(0, 16), 0, h / 2 - h * 0.08);
+    var lum = (0.2126 * baseCard[0] + 0.7152 * baseCard[1] +
+               0.0722 * baseCard[2]) / 255;
+    ctx.fillStyle = img ? "rgba(255,255,255,0.96)"
+                        : (lum > 0.6 ? "rgba(29,29,31,0.92)" : "rgba(250,250,250,0.96)");
+    ctx.textAlign = "center";
+    var margemT = w * 0.085;
+    if (s.kicker) {
+      ctx.fillStyle = rgba(cfg.destaque, 1);
+      ctx.font = "700 " + Math.max(10, w * 0.045) + "px Arial";
+      ctx.fillText(String(s.kicker).toUpperCase().substr(0, 24), 0, h * 0.06);
+      ctx.fillStyle = img ? "rgba(255,255,255,0.96)"
+                          : (lum > 0.6 ? "rgba(29,29,31,0.92)" : "rgba(250,250,250,0.96)");
+    }
+    // Card so com kicker/apoio/tag nao some: o texto que existe aparece.
+    var principal = s.headline || s.sub || s.tag || "";
+    if (principal) {
+      ctx.font = "800 " + Math.max(12, w * 0.11) + "px Arial";
+      ctx.fillText(String(principal).substr(0, 22), 0, h * 0.2, w - margemT * 2);
+    }
+    if (s.headline && s.sub) {
+      ctx.font = "500 " + Math.max(10, w * 0.05) + "px Arial";
+      ctx.fillText(String(s.sub).substr(0, 34), 0, h * 0.32, w - margemT * 2);
+    }
+    if (cfg.contador) {
+      ctx.font = "600 " + Math.max(10, w * 0.045) + "px Arial";
+      ctx.textAlign = "right";
+      ctx.fillText((i + 1) + "/" + n, w / 2 - margemT, -h / 2 + h * 0.09);
+    }
   }
   ctx.restore();
 }
-function fundoStage(ctx, W, H, cfg, t) {
-  if (!cfg.fundoComp) { // transparente: xadrez igual ao AE
-    var q = 16;
-    for (var y = 0; y < H; y += q) for (var x = 0; x < W; x += q) {
-      ctx.fillStyle = ((x + y) / q) % 2 ? "#3a3a3c" : "#2c2c2e";
-      ctx.fillRect(x, y, q, q);
+function desenharVerso(ctx, i, x, y, w, h, cfg, alpha) {
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = rgba(misturar(cfg.fundo, cfg.destaque, 0.12), 1);
+  rr(ctx, -w / 2, -h / 2, w, h, Math.min(28, w * 0.12)); ctx.fill();
+  ctx.strokeStyle = rgba(cfg.destaque, 0.55); ctx.lineWidth = Math.max(2, w * 0.012);
+  ctx.beginPath(); ctx.arc(0, 0, w * 0.31, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, w * 0.2, 0, 7); ctx.stroke();
+  ctx.fillStyle = rgba(cfg.texto, 0.95); ctx.textAlign = "center";
+  ctx.font = "700 " + Math.max(11, w * 0.07) + "px Arial";
+  ctx.fillText(cfg.handle || cfg.titulo || "", 0, h * 0.03, w * 0.85);
+  ctx.restore();
+}
+function desenharTexto3d(ctx, s, x, y, w, h, cfg, prof, rotY, alpha) {
+  // Texto 3D e so a palavra (transparente), nunca card de foto.
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.scale(Math.max(0.2, Math.abs(Math.cos(rotY || 0))), 1);
+  ctx.globalAlpha = alpha;
+  var palavra = String(s.headline || s.kicker || "");
+  var tam = Math.max(w * 0.045,
+    Math.min(w * 0.15, (w * 0.83) / Math.max(1, palavra.length * 0.62)));
+  ctx.fillStyle = rgba(cfg.texto, 1); ctx.textAlign = "center";
+  ctx.font = "800 " + tam + "px Arial";
+  ctx.fillText(palavra, 0, tam * 0.35, w * 0.92);
+  ctx.restore();
+}
+var padraoXadrez = null;
+function fundoStage(ctx, W, H, cfg) {
+  if (!cfg.fundoComp) { // transparente: xadrez igual ao AE, via pattern
+    if (!padraoXadrez) {
+      var c = document.createElement("canvas");
+      c.width = c.height = 32;
+      var g = c.getContext("2d");
+      g.fillStyle = "#2c2c2e"; g.fillRect(0, 0, 32, 32);
+      g.fillStyle = "#3a3a3c";
+      g.fillRect(0, 0, 16, 16); g.fillRect(16, 16, 16, 16);
+      padraoXadrez = ctx.createPattern(c, "repeat");
     }
+    ctx.fillStyle = padraoXadrez || "#2c2c2e";
+    ctx.fillRect(0, 0, W, H);
     return;
   }
   ctx.fillStyle = rgba(cfg.fundo, 1); ctx.fillRect(0, 0, W, H);
@@ -935,20 +1056,49 @@ function cfgStage() {
   if (cfgStageCache.cfg && agora - cfgStageCache.quando < 200) {
     return cfgStageCache.cfg;
   }
+  var fmt = String($("formato").value || "1080x1350").split("x");
+  var fonteSel = $("fonteItens") && $("fonteItens").value === "selecionadas";
+  var lista;
+  if (fonteSel && stage.selecaoTotal >= 2) {
+    lista = [];
+    for (var q = 0; q < stage.selecaoTotal; q++) {
+      lista.push({ headline: (stage.selecaoNomes[q] || ("Camada " + (q + 1)))
+        .replace(/\.(heic|jpg|jpeg|png|mp4|mov)$/i, ""),
+        kicker: "", sub: "", tag: "", imagem: "" });
+    }
+  } else {
+    lista = slides.filter(function (s) {
+      return s.headline.trim() || s.imagem.trim() || s.kicker.trim() ||
+             s.sub.trim() || s.tag.trim();
+    });
+  }
   var cfg = {
     fundo: hexRgb($("corFundo").value), texto: hexRgb($("corTexto").value),
     destaque: hexRgb($("corDestaque").value), material: $("material").value,
     espessura: $("optEspessura").checked, reflexo: $("optReflexo").checked,
     sombra: $("optSombra").checked, contador: $("optContador").checked,
-    textos: $("optTextos").checked,
+    textos: $("optTextos").checked, verso: $("optVerso").checked,
+    premium: $("optPremium").checked,
+    fundoComp: !!($("optFundoComp") && $("optFundoComp").checked),
+    alinhar: $("optAlinhar").checked,
     curvatura: parseFloat($("curvatura").value) || 0,
-    handle: $("handle").value.trim(),
+    handle: $("handle").value.trim(), titulo: $("titulo").value.trim(),
     animacao: $("animacao").value, pausa: parseFloat($("pausa").value) / 100,
     duracao: parseFloat($("duracao").value) || 8,
     vertical: $("orientacao").value === "vertical",
     caminhoForma: $("caminhoForma").value,
-    slides: slides.filter(function (s) { return s.headline.trim() || s.imagem.trim(); })
+    largura: parseInt(fmt[0], 10) || 1080, altura: parseInt(fmt[1], 10) || 1350,
+    cardAspecto: parseFloat($("cardFormato").value) || 0.8,
+    espacamento: parseFloat($("espacamento").value) / 100 || 0,
+    escalaGlobal: parseFloat($("escalaGlobal").value) || 100,
+    escalaFundo: parseFloat($("escalaFundo").value) || 62,
+    opacidadeFundo: parseFloat($("opacidadeFundo").value),
+    inicioPct: parseFloat($("inicioPct").value) || 0,
+    fimPct: parseFloat($("fimPct").value),
+    slides: lista
   };
+  if (!(cfg.opacidadeFundo >= 0)) cfg.opacidadeFundo = 35;
+  if (!(cfg.fimPct > cfg.inicioPct)) cfg.fimPct = 100;
   cfgStageCache = { quando: agora, cfg: cfg };
   return cfg;
 }
@@ -958,35 +1108,58 @@ function anguloAnimado(cfg, t, n) {
     var seg = ciclo * n, i = Math.floor(seg), f = seg - i;
     var avanco = f < cfg.pausa ? 0 : (function (u) {
       u = (u - cfg.pausa) / (1 - cfg.pausa);
-      return 1 - Math.pow(1 - u, 3) + Math.sin(u * Math.PI) * 0.045 * (1 - u); // spring
+      return 1 - Math.pow(1 - u, 3) + Math.sin(u * Math.PI) * 0.045 * (1 - u);
     })(f);
     return (i + avanco) / n * Math.PI * 2;
   }
   return ciclo * Math.PI * 2;
 }
-function desenharCena(ctx, W, H, modo, t, cfg, mini) {
-  var lista = cfg.slides.length >= 2 ? cfg.slides
-    : [{ headline: "Foto 1" }, { headline: "Foto 2" }, { headline: "Foto 3" },
-       { headline: "Foto 4" }, { headline: "Foto 5" }];
-  var n = lista.length;
-  fundoStage(ctx, W, H, cfg, t);
+function desenharCena(ctx, Wc, Hc, modoBruto, t, cfg, mini) {
+  // Mesmo mapa alias->motor, mesmo formato (letterbox), mesma escala
+  // de card do host: previa e comp contam a mesma historia.
+  var modo = DOM.modoCanonico(modoBruto);
+  var W = cfg.largura, H = cfg.altura;
+  var lista = cfg.slides, n = lista.length;
+  fundoStage(ctx, Wc, Hc, cfg);
+  var vista = Math.min(Wc / W, Hc / H);
+  ctx.save();
+  ctx.translate((Wc - W * vista) / 2, (Hc - H * vista) / 2);
+  ctx.scale(vista, vista);
+  if (cfg.fundoComp) { ctx.fillStyle = rgba(cfg.fundo, 1); ctx.fillRect(0, 0, W, H); }
+  if (!n) {
+    ctx.fillStyle = rgba(cfg.texto, 0.85); ctx.textAlign = "center";
+    ctx.font = "600 " + Math.max(28, W * 0.035) + "px Arial";
+    ctx.fillText("Arraste mídias na aba Cards", W / 2, H / 2);
+    ctx.restore();
+    return;
+  }
   if (cfg.handle && !mini) {
     ctx.textAlign = "center"; ctx.fillStyle = rgba(cfg.texto, 0.92);
-    ctx.font = "700 " + H * 0.035 + "px Arial";
-    ctx.fillText(cfg.handle, W / 2, H * 0.07);
+    ctx.font = "700 " + H * 0.032 + "px Arial";
+    ctx.fillText(cfg.handle, W / 2, H * 0.055);
   }
   var ang = anguloAnimado(cfg, t, n);
-  var cardW = Math.min(W * 0.26, H * 0.34), cardH = cardW / 0.8;
-  if (cardH > H * 0.62) { cardH = H * 0.62; cardW = cardH * 0.8; }
-  var itens = [], i, a;
-  if (modo === "slides" || modo === "stack") {
-    var seg = (t % (cfg.duracao)) / cfg.duracao * n, idx = Math.floor(seg) % n, f = seg - Math.floor(seg);
-    var entrada = Math.min(1, f / 0.22), sp = 1 - Math.pow(1 - entrada, 3) + Math.sin(entrada * Math.PI) * 0.05;
-    var w = W * 0.62 * sp, h = w / 0.8;
-    if (h > H * 0.8) { h = H * 0.8; w = h * 0.8; }
-    desenharCard(ctx, lista[idx], idx, n, (W - w) / 2, (H - h) / 2 + (1 - entrada) * H * 0.08, w, h, cfg, 1, 0, mini);
+  var tam = DOM.tamanhoCard(W, H, cfg.cardAspecto);
+  var escGlobal = cfg.escalaGlobal / 100;
+  var i, a;
+  function escProfundidade(prof) {
+    return escGlobal * (cfg.escalaFundo / 100 +
+      (1 - cfg.escalaFundo / 100) * prof);
+  }
+  function alphaProfundidade(prof) {
+    return (cfg.opacidadeFundo + (100 - cfg.opacidadeFundo) * prof) / 100;
+  }
+  if (modo === "slides") {
+    var seg = (t % cfg.duracao) / cfg.duracao * n;
+    var idx = Math.floor(seg) % n, f = seg - Math.floor(seg);
+    var entrada = Math.min(1, f / 0.22);
+    var sp = 1 - Math.pow(1 - entrada, 3) + Math.sin(entrada * Math.PI) * 0.05;
+    var wS = W * sp, hS = H * sp;
+    desenharCard(ctx, lista[idx], idx, n, (W - wS) / 2,
+      (H - hS) / 2 + (1 - entrada) * H * 0.08, wS, hS, cfg, 1, 0, mini, 1);
     ctx.fillStyle = rgba(cfg.destaque, 1);
-    rr(ctx, W * 0.1, H - 14, W * 0.8 * ((idx + f) / n), 5, 99); ctx.fill();
+    rr(ctx, W * 0.085, H - 26, (W * 0.83) * ((idx + f) / n), 8, 99); ctx.fill();
+    ctx.restore();
     return;
   }
   if (modo === "grade") {
@@ -994,65 +1167,107 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
     var margemG = Math.min(W, H) * 0.07, gap = Math.min(W, H) * 0.025;
     var cellW = (W - margemG * 2 - gap * (cols - 1)) / cols;
     var cellH = (H - margemG * 2 - gap * (rows - 1)) / rows;
+    var escBase = Math.min(cellW / tam.w, cellH / tam.h) * escGlobal;
     for (i = 0; i < n; i++) {
       var col = i % cols, row = Math.floor(i / cols);
       var entradaG = Math.min(1, Math.max(0, (t % cfg.duracao - i * 0.12) / 0.7));
       var spG = 1 - Math.pow(1 - entradaG, 3);
-      var gw = cellW * spG, gh = cellH * spG;
+      var gw = tam.w * escBase * spG, gh = tam.h * escBase * spG;
       var gx = margemG + col * (cellW + gap) + (cellW - gw) / 2;
-      var gy = margemG + row * (cellH + gap) + (cellH - gh) / 2 + Math.sin(t * 1.4 + i * 0.7) * 4;
-      desenharCard(ctx, lista[i], i, n, gx, gy, gw, gh, cfg, Math.max(0.2, entradaG), 0, mini);
+      var gy = margemG + row * (cellH + gap) + (cellH - gh) / 2 +
+        Math.sin(t * 1.4 + i * 0.7) * 8;
+      desenharCard(ctx, lista[i], i, n, gx, gy, gw, gh, cfg,
+        Math.max(0.2, entradaG), 0, mini, entradaG);
     }
+    ctx.restore();
     return;
   }
+  var itens = [];
   for (i = 0; i < n; i++) {
     a = ang + i * Math.PI * 2 / n;
-    var prof = (Math.cos(a) + 1) / 2, x, y, esc, rotY = 0, rotZ = 0;
-    if (modo === "cilindro" || modo === "hexagono" || modo === "texto3d" || modo === "curvedwall" || modo === "cccylinder") {
-      var raioX = W * (modo === "hexagono" ? 0.3 : 0.34), raioY = cfg.vertical ? H * 0.3 : H * 0.045;
-      x = cfg.vertical ? W / 2 : W / 2 + Math.sin(a) * raioX;
-      y = cfg.vertical ? H / 2 + Math.sin(a) * raioY : H * 0.47 + (1 - prof) * H * 0.03;
-      esc = 0.55 + 0.5 * prof; rotY = a;
-      if (modo === "texto3d") esc *= 0.92;
-    } else if (modo === "linear" || modo === "exponencial" || modo === "coverflow") {
+    var prof = (Math.cos(a) + 1) / 2, x, y, esc, rotY = 0, rotZ = 0, alpha;
+    if (modo === "cilindro" || modo === "hexagono" || modo === "texto3d") {
+      var lado = cfg.vertical ? tam.h : tam.w;
+      var raio = modo === "hexagono"
+        ? (lado / 2) / Math.tan(Math.PI / Math.max(3, n))
+        : Math.max(lado * 0.78, lado * n / (2 * Math.PI) * 1.1);
+      raio *= (1 + cfg.espacamento);
+      // Projecao simples do anel 3D: frente maior, fundo menor.
+      var proj = 0.82 + 0.18 * prof;
+      x = cfg.vertical ? W / 2 : W / 2 + Math.sin(a) * raio * proj;
+      y = cfg.vertical ? H / 2 + Math.sin(a) * raio * proj : H / 2;
+      esc = escProfundidade(prof) * proj;
+      rotY = a;
+      alpha = Math.max(0, Math.min(1, (Math.cos(a) - 0.05) / 0.4));
+      if (cfg.verso && modo !== "texto3d") {
+        alpha = Math.max(alpha,
+          Math.max(0, Math.min(1, (-Math.cos(a) - 0.05) / 0.4)));
+      }
+    } else if (modo === "linear" || modo === "exponencial") {
       var u = ((i / n + (t % cfg.duracao) / cfg.duracao) % 1 + 1) % 1;
-      var dx = (u - 0.5) * W * 1.5;
-      x = cfg.vertical ? W / 2 : W / 2 + dx;
-      y = cfg.vertical ? H / 2 + (u - 0.5) * H * 1.4 : H * 0.47;
-      prof = Math.max(0, 1 - Math.abs(u - 0.5) * 2);
-      esc = modo === "exponencial" ? 0.35 + Math.pow(2.1, (u - 0.5)) * 0.55 : 0.62 + 0.45 * prof;
-      rotY = (u - 0.5) * 0.9;
-    } else if (modo === "circular2d" || modo === "orbit" || modo === "esfera") {
-      x = W / 2 + Math.sin(a) * Math.min(W, H) * 0.33;
-      y = H / 2 - Math.cos(a) * Math.min(W, H) * 0.33;
-      esc = 0.62; rotZ = a; prof = 0.75;
+      var passoBase = (cfg.vertical ? tam.h : tam.w) * 1.14 *
+        (1 + cfg.espacamento);
+      var eixo = cfg.vertical ? H : W;
+      var passo = Math.max(passoBase,
+        (eixo + (cfg.vertical ? tam.h : tam.w) * 1.2) / n);
+      var desloc = (u - 0.5) * passo * n;
+      x = cfg.vertical ? W / 2 : W / 2 + desloc;
+      y = cfg.vertical ? H / 2 + desloc : H / 2;
+      prof = Math.max(0, 1 - Math.abs(desloc) / (eixo * 0.55));
+      esc = modo === "exponencial"
+        ? escGlobal * Math.max(0.14, Math.min(2.1,
+            Math.pow(1.85, desloc / passo)))
+        : escProfundidade(prof);
+      rotY = Math.max(-0.45, Math.min(0.45, desloc / eixo * 0.9));
+      alpha = alphaProfundidade(prof);
+    } else if (modo === "circular2d") {
+      var geo = DOM.geometriaCircular(W, H, tam.w, tam.h, cfg.espacamento);
+      var ini = cfg.inicioPct / 100 * Math.PI * 2;
+      var fim = cfg.fimPct / 100 * Math.PI * 2;
+      var denom = (cfg.fimPct - cfg.inicioPct >= 99) ? n : Math.max(1, n - 1);
+      a = ang + ini + (fim - ini) * i / denom;
+      x = W / 2 + Math.sin(a) * geo.raio;
+      y = H / 2 - Math.cos(a) * geo.raio;
+      esc = geo.escala * escGlobal;
+      rotZ = cfg.alinhar ? a : 0; // rotacao inteira, igual ao motor
+      prof = 0.75; alpha = 1;
     } else { // caminho
       var u2 = ((i / n + (t % cfg.duracao) / cfg.duracao) % 1 + 1) % 1;
+      var rx = W * 0.36 * (1 + cfg.espacamento);
       if (cfg.caminhoForma === "s") {
-        x = -W * 0.1 + u2 * W * 1.2;
+        x = -W * 0.18 + u2 * (W * 1.36);
         y = H / 2 + Math.sin(u2 * Math.PI * 4) * H * 0.16;
-        rotZ = Math.atan(Math.cos(u2 * Math.PI * 4) * 0.5);
+        rotZ = Math.atan(Math.cos(u2 * Math.PI * 4) * H * 0.16 *
+          Math.PI * 4 / W);
         prof = Math.min(1, Math.min(u2, 1 - u2) * 8);
+        alpha = prof;
       } else if (cfg.caminhoForma === "quadrado") {
-        var per = u2 * 4, lado = Math.floor(per), fr = per - lado, hw = W * 0.32, hh = H * 0.3;
-        if (lado === 0) { x = W / 2 - hw + fr * 2 * hw; y = H / 2 - hh; }
-        else if (lado === 1) { x = W / 2 + hw; y = H / 2 - hh + fr * 2 * hh; }
-        else if (lado === 2) { x = W / 2 + hw - fr * 2 * hw; y = H / 2 + hh; }
-        else { x = W / 2 - hw; y = H / 2 + hh - fr * 2 * hh; }
-        esc = 0.6; prof = 0.85;
+        var hw = W * 0.34, hh = H * 0.3;
+        var per = 2 * (2 * hw + 2 * hh);
+        var f1 = (2 * hw) / per, f2 = f1 + (2 * hh) / per, f3 = f2 + (2 * hw) / per;
+        if (u2 < f1) { x = W / 2 - hw + u2 / f1 * 2 * hw; y = H / 2 - hh; rotZ = 0; }
+        else if (u2 < f2) { x = W / 2 + hw; y = H / 2 - hh + (u2 - f1) / (f2 - f1) * 2 * hh; rotZ = Math.PI / 2; }
+        else if (u2 < f3) { x = W / 2 + hw - (u2 - f2) / (f3 - f2) * 2 * hw; y = H / 2 + hh; rotZ = Math.PI; }
+        else { x = W / 2 - hw; y = H / 2 + hh - (u2 - f3) / (1 - f3) * 2 * hh; rotZ = Math.PI * 1.5; }
+        prof = 0.85; alpha = 1;
       } else {
+        var ry = cfg.caminhoForma === "circulo"
+          ? Math.min(rx, H * 0.36) : H * 0.32;
         var aa = u2 * Math.PI * 2;
-        x = W / 2 + Math.sin(aa) * W * 0.34;
-        y = H / 2 - Math.cos(aa) * H * 0.3;
-        esc = 0.62; prof = 0.85;
+        x = W / 2 + Math.sin(aa) * rx;
+        y = H / 2 - Math.cos(aa) * ry;
+        rotZ = Math.atan2(Math.sin(aa) * ry, Math.cos(aa) * rx);
+        prof = 0.85; alpha = 1;
       }
-      if (esc === undefined) esc = 0.72;
+      esc = escGlobal;
     }
-    itens.push({ i: i, x: x, y: y, esc: esc, prof: prof, rotY: rotY, rotZ: rotZ });
+    itens.push({ i: i, x: x, y: y, esc: esc, prof: prof, rotY: rotY,
+                 rotZ: rotZ, alpha: alpha, a: a });
   }
   itens.sort(function (p, q) { return p.prof - q.prof; });
-  // chao: sombra + reflexo
-  if (cfg.reflexo && !mini && modo !== "circular2d") {
+  var comReflexo = cfg.premium && cfg.reflexo && cfg.fundoComp &&
+    !mini && !modoLeve && modo !== "circular2d" && modo !== "texto3d";
+  if (comReflexo) {
     var g2 = ctx.createRadialGradient(W / 2, H * 0.84, 0, W / 2, H * 0.84, W * 0.48);
     g2.addColorStop(0, rgba(cfg.destaque, 0.22)); g2.addColorStop(1, rgba(cfg.destaque, 0));
     ctx.fillStyle = g2;
@@ -1060,25 +1275,31 @@ function desenharCena(ctx, W, H, modo, t, cfg, mini) {
     ctx.beginPath(); ctx.arc(0, 0, W * 0.48, 0, 7); ctx.fill(); ctx.restore();
   }
   itens.forEach(function (it) {
-    var w = cardW * it.esc, h = cardH * it.esc;
-    if (cfg.sombra) {
+    var w = tam.w * it.esc, h = tam.h * it.esc;
+    if (cfg.premium && cfg.sombra && !modoLeve && modo !== "texto3d") {
       ctx.fillStyle = "rgba(0,0,0," + (0.16 + 0.3 * it.prof) + ")";
       ctx.save(); ctx.translate(it.x, H * 0.845); ctx.scale(1, 0.16);
       ctx.beginPath(); ctx.arc(0, 0, w * 0.52, 0, 7); ctx.fill(); ctx.restore();
     }
-    if (cfg.reflexo && !mini && modo !== "circular2d") {
-      ctx.save();
-      ctx.translate(0, H * 1.69); ctx.scale(1, -1);
-      ctx.globalAlpha = 0.16 * it.prof;
-      desenharCard(ctx, lista[it.i], it.i, n, it.x - w / 2, it.y - h / 2, w, h, cfg, it.prof, it.rotY, mini);
-      ctx.restore();
-    }
     ctx.save();
-    if (it.rotZ) { ctx.translate(it.x, it.y); ctx.rotate(it.rotZ * 0.55); ctx.translate(-it.x, -it.y); }
-    /* sem ctx.filter blur por card (caro): profundidade ja vai no alpha */
-    desenharCard(ctx, lista[it.i], it.i, n, it.x - w / 2, it.y - h / 2, w, h, cfg, it.prof, it.rotY, mini);
+    if (it.rotZ) {
+      ctx.translate(it.x, it.y); ctx.rotate(it.rotZ);
+      ctx.translate(-it.x, -it.y);
+    }
+    var deCostas = (modo === "cilindro" || modo === "hexagono") &&
+      Math.cos(it.a) < 0;
+    if (modo === "texto3d") {
+      desenharTexto3d(ctx, lista[it.i], it.x - w / 2, it.y - h / 2, w, h,
+        cfg, it.prof, it.rotY, it.alpha);
+    } else if (deCostas && cfg.verso) {
+      desenharVerso(ctx, it.i, it.x - w / 2, it.y - h / 2, w, h, cfg, it.alpha);
+    } else {
+      desenharCard(ctx, lista[it.i], it.i, n, it.x - w / 2, it.y - h / 2,
+        w, h, cfg, it.prof, it.rotY, mini, it.alpha);
+    }
     ctx.restore();
   });
+  ctx.restore();
 }
 function montarGaleria() {
   var gal = $("galeriaModos");
@@ -1206,12 +1427,18 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.61.0";
-var CA_DISPLAY = "Alpha 0.61";
+var CA_VERSION = "0.63.0";
+var CA_DISPLAY = "Alpha 0.63";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
+// icon.png entra no atualizador (binario, hash dos bytes): icone novo
+// nao fica preso na instalacao antiga. Arquivo futuro: o canal declara
+// "arquivos": [...] no version.json e a lista valida entra junto
+// (DOM.listaArquivosAtualizacao), sempre com sha256 obrigatorio.
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/CSInterface.js",
                    "client/domain.js", "client/main.js", "client/style.css",
-                   "host/hostscript.jsx"];
+                   "client/icon.png", "host/hostscript.jsx"];
+var CA_LIMITE_TEXTO = 2 * 1024 * 1024;
+var CA_LIMITE_BINARIO = 1024 * 1024;
 function canalBetaAtivo() {
   try { return localStorage.getItem(CANAL_BETA_KEY) === "1"; } catch (e) { return false; }
 }
@@ -1239,56 +1466,94 @@ function renderChangelog(notasCanal, versaoCanal) {
     " · instalada: " + CA_DISPLAY + ".";
 }
 function caNewer(a, b) { return DOM.versaoMaior(a, b); }
-function caToken() {
-  return lerStorage(TOKEN_KEY, "carrossel_gh_token") || "";
-}
 function caFetch(url, ms) {
-  // Repositorio PRIVADO: usa o token que so o dono cola no painel
-  // (guardado so neste computador). Sem token, tenta acesso publico.
+  // Canal publico: sem token, sem Authorization. O timeout cobre
+  // cabecalho E corpo (nao limpa ao resolver o fetch): corpo travado
+  // aborta igual a conexao travada.
   var opts = { headers: {} };
-  var tok = caToken();
-  if (tok) {
-    opts.headers["Authorization"] = "Bearer " + tok;
-    opts.headers["Accept"] = "application/vnd.github.raw+json";
+  if (typeof AbortController === "function") {
+    var ctl = new AbortController();
+    setTimeout(function () { try { ctl.abort(); } catch (eA) {} }, ms);
+    opts.signal = ctl.signal;
   }
-  var alvo = tok ? url.replace("https://raw.githubusercontent.com/" + CA_REPO + "/main/",
-                               "https://api.github.com/repos/" + CA_REPO + "/contents/")
-                       .split("?")[0] + "?ref=main" : url;
-  function umaVez(u, o) {
-    if (typeof AbortController === "function") {
-      var ctl = new AbortController();
-      var timer = setTimeout(function () { ctl.abort(); }, ms);
-      o.signal = ctl.signal;
-      return fetch(u, o).then(function (r) {
-        clearTimeout(timer); return r;
-      }, function (e) { clearTimeout(timer); throw e; });
-    }
-    return fetch(u, o);
+  return fetch(url, opts);
+}
+// Leitura com teto: content-length mentiroso/ausente nao fura, o
+// tamanho real lido confere antes de usar (download sem teto fora).
+function caLerLimitado(resposta, limiteBytes, binario) {
+  var declarado = 0;
+  try {
+    declarado = parseInt(resposta.headers.get("content-length") || "0", 10);
+  } catch (eH) {}
+  if (declarado > limiteBytes) {
+    return Promise.reject(new Error("download maior que o teto (" +
+      Math.round(limiteBytes / 1024) + " KB)"));
   }
-  if (!tok) return umaVez(alvo, opts);
-  // Chave vencida/errada nao pode bloquear o canal publico: 401/403/404
-  // com chave cai para a URL publica sem chave.
-  return umaVez(alvo, opts).then(function (r) {
-    if (r && (r.status === 401 || r.status === 403 || r.status === 404)) {
-      registrar("update", "chave recusada (" + r.status + "), tentando canal publico");
-      return umaVez(url, { headers: {} });
+  // 0.63: le por stream somando bytes DURANTE a leitura e cancela ao
+  // passar do teto; antes arrayBuffer()/text() lia tudo na memoria e
+  // so depois conferia (content-length ausente/mentiroso furava).
+  if (resposta.body && typeof resposta.body.getReader === "function") {
+    var leitor = resposta.body.getReader();
+    var partes = [], total = 0;
+    function passo() {
+      return leitor.read().then(function (r) {
+        if (r.done) {
+          var junto = new Uint8Array(total), pos = 0;
+          partes.forEach(function (parte) { junto.set(parte, pos); pos += parte.length; });
+          if (binario) return junto.buffer;
+          return new TextDecoder("utf-8").decode(junto);
+        }
+        total += r.value.length;
+        if (total > limiteBytes) {
+          try { leitor.cancel(); } catch (eC) {}
+          throw new Error("download maior que o teto (" +
+            Math.round(limiteBytes / 1024) + " KB)");
+        }
+        partes.push(r.value);
+        return passo();
+      });
     }
-    return r;
+    return passo();
+  }
+  if (binario) {
+    return resposta.arrayBuffer().then(function (buf) {
+      if (buf.byteLength > limiteBytes) {
+        throw new Error("download maior que o teto (" +
+          Math.round(limiteBytes / 1024) + " KB)");
+      }
+      return buf;
+    });
+  }
+  return resposta.text().then(function (txt) {
+    if (txt.length > limiteBytes) {
+      throw new Error("download maior que o teto (" +
+        Math.round(limiteBytes / 1024) + " KB)");
+    }
+    return txt;
   });
 }
-function caSha256(txt) {
+function caSha256(dados) {
   var crypto = nodeRequire("crypto");
   if (!crypto || !crypto.createHash) return "";
-  return crypto.createHash("sha256").update(String(txt), "utf8").digest("hex");
+  var hash = crypto.createHash("sha256");
+  if (typeof dados === "string") hash.update(dados, "utf8");
+  else if (dados && typeof Buffer !== "undefined" && Buffer.isBuffer(dados)) {
+    hash.update(dados);
+  } else if (dados && dados.byteLength !== undefined) {
+    hash.update(Buffer.from(dados));
+  } else return "";
+  return hash.digest("hex");
 }
+function caEhBinario(rel) { return /\.(png|svg)$/i.test(rel) && /\.png$/i.test(rel); }
 // Integridade: o version.json da release precisa trazer "sha256" com o hash
 // de cada arquivo do painel (gerar com gerar-sha256-atualizacao.js). Sem hash
 // ou com hash divergente, a atualizacao e recusada antes de gravar nada.
-function caHashConfere(info, baixados) {
+function caHashConfere(info, baixados, arquivos) {
   var mapa = info && info.sha256;
   if (!mapa || typeof mapa !== "object") return "version.json sem mapa sha256";
-  for (var i = 0; i < CA_ARQUIVOS.length; i++) {
-    var rel = CA_ARQUIVOS[i];
+  var lista = arquivos || CA_ARQUIVOS;
+  for (var i = 0; i < lista.length; i++) {
+    var rel = lista[i];
     var esperado = String(mapa[rel] || "").toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(esperado)) return "sha256 ausente ou invalido: " + rel;
     var obtido = caSha256(baixados[rel]);
@@ -1320,13 +1585,19 @@ function caAvisoReiniciarPendente() {
   var pend = null;
   try { pend = lerStorage(PENDING_KEY, "carrossel_pending_update"); } catch (e) {}
   if (!pend || !caNewer(pend, CA_VERSION)) return false;
+  var dispensado = null;
+  try { dispensado = lerStorage(PENDING_KEY + "_dispensado"); } catch (eD) {}
+  if (dispensado === pend) return false;
   var box = $("updateTop"); if (!box) return false;
   $("updateTopTitle").textContent = "PixelOrbit atualizado — falta reiniciar";
   $("updateTopNotes").textContent = "A versao " + pend + " ja esta gravada no disco. Feche e reabra o After Effects para ela entrar; ate la o painel continua na " + CA_DISPLAY + ".";
   box.style.display = "block";
   var btn = $("btnUpdateNow"); if (btn) btn.style.display = "none";
   var fechar = $("btnUpdateTopClose");
-  if (fechar) fechar.onclick = function () { box.style.display = "none"; };
+  if (fechar) fechar.onclick = function () {
+    box.style.display = "none";
+    try { localStorage.setItem(PENDING_KEY + "_dispensado", pend); } catch (eF) {}
+  };
   caSetEstado("aguardando-reiniciar", "atualização concluída — reinicie o programa para a nova versão entrar.");
   return true;
 }
@@ -1347,6 +1618,20 @@ function caAutoUpdate(info) {
   try { extPath = normalizarCaminhoSistema(cs.getSystemPath(SystemPath.EXTENSION)); } catch (e) {}
   if (!extPath) { st.textContent = "Não achei a pasta do painel para atualizar."; return; }
   extPath = String(extPath).replace(/\\/g, "/");
+  // 0.63: a pasta tem de ser DESTE bundle/variante antes de gravar
+  // (SystemPath errado gravava por cima de outro plugin).
+  try {
+    var manAtual = fs.readFileSync(extPath + "/CSXS/manifest.xml", "utf8");
+    var bundleEsperado = "com.andreferreira.carrosselae" +
+      (VARIANTE === "oficial" ? "" : "." + VARIANTE);
+    if (manAtual.indexOf('ExtensionBundleId="' + bundleEsperado + '"') < 0) {
+      st.textContent = "Atualizacao recusada: a pasta do painel nao e a desta variante. Nada foi alterado.";
+      return;
+    }
+  } catch (eMan) {
+    st.textContent = "Atualizacao recusada: nao confirmei a pasta do painel. Nada foi alterado.";
+    return;
+  }
   caAtualizando = true;
   var btnUpd = $("btnUpdateNow");
   if (btnUpd) btnUpd.disabled = true;
@@ -1354,19 +1639,34 @@ function caAutoUpdate(info) {
     caAtualizando = false;
     if (btnUpd) btnUpd.disabled = false;
   }
+  var arquivos = DOM.listaArquivosAtualizacao(CA_ARQUIVOS, info.arquivos);
   caSetEstado("baixando", "Baixando " + (info.name || info.version) + "…");
   var baixados = {};
-  var fila = CA_ARQUIVOS.slice();
+  var fila = arquivos.slice();
   function proximo() {
     if (!fila.length) return gravar();
     var rel = fila.shift();
+    var binario = caEhBinario(rel);
     caFetch(base + rel + "?t=" + Date.now(), 30000).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.text();
-    }).then(function (txt) {
-      if (!txt || txt.length < 200) throw new Error("arquivo vazio: " + rel);
-      baixados[rel] = txt;
-      st.textContent = "Baixando… " + (CA_ARQUIVOS.length - fila.length) + "/" + CA_ARQUIVOS.length;
+      return caLerLimitado(r, binario ? CA_LIMITE_BINARIO : CA_LIMITE_TEXTO,
+                           binario);
+    }).then(function (dados) {
+      var tamanho = binario ? dados.byteLength : dados.length;
+      if (!tamanho || tamanho < 100) throw new Error("arquivo vazio: " + rel);
+      if (binario) {
+        var bytes = new Uint8Array(dados);
+        // Assinatura PNG: binario trocado nao entra como icone.
+        if (!(bytes[0] === 0x89 && bytes[1] === 0x50 &&
+              bytes[2] === 0x4e && bytes[3] === 0x47)) {
+          throw new Error("arquivo binario invalido: " + rel);
+        }
+        baixados[rel] = (typeof Buffer !== "undefined")
+          ? Buffer.from(dados) : dados;
+      } else {
+        baixados[rel] = dados;
+      }
+      st.textContent = "Baixando… " + (arquivos.length - fila.length) + "/" + arquivos.length;
       proximo();
     }).catch(function (e) {
       encerrar();
@@ -1385,7 +1685,7 @@ function caAutoUpdate(info) {
     }
     // Hash antes de qualquer gravacao: download adulterado/corrompido ou
     // version.json sem sha256 nao toca na instalacao atual.
-    var erroHash = caHashConfere(info, baixados);
+    var erroHash = caHashConfere(info, baixados, arquivos);
     if (erroHash) {
       registrar("update-erro", "integridade: " + erroHash);
       encerrar();
@@ -1430,24 +1730,78 @@ function caAutoUpdate(info) {
       return;
     }
     function garantirPasta(dir) { fs.mkdirSync(dir, { recursive: true }); }
+    // Rollback nao engole erro: restaura e RELÊ o disco comparando com
+    // o backup; o que nao conferir volta nomeado p/ mensagem final.
+    function restaurarBackup() {
+      var falhas = [];
+      arquivos.forEach(function (rel) {
+        var copia = path.join(backup, rel);
+        var dest = path.join(extPath, rel);
+        try {
+          if (fs.existsSync(copia)) {
+            garantirPasta(path.dirname(dest));
+            fs.copyFileSync(copia, dest);
+            if (caSha256(fs.readFileSync(dest)) !==
+                caSha256(fs.readFileSync(copia))) falhas.push(rel);
+          } else if (fs.existsSync(dest)) {
+            fs.unlinkSync(dest);
+            if (fs.existsSync(dest)) falhas.push(rel);
+          }
+          var tmp = dest + ".novo-" + carimbo;
+          if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+        } catch (eRb) { falhas.push(rel); }
+      });
+      return falhas;
+    }
+    function caApagar(alvo) {
+      // Sem fs.rmSync (Node antigo do CEP): recursivo sem seguir symlink.
+      try {
+        if (fs.rmSync) { fs.rmSync(alvo, { recursive: true, force: true }); return; }
+      } catch (eRm) {}
+      try {
+        var st = fs.lstatSync(alvo);
+        if (st.isDirectory() && !st.isSymbolicLink()) {
+          fs.readdirSync(alvo).forEach(function (nome) {
+            caApagar(path.join(alvo, nome));
+          });
+          fs.rmdirSync(alvo);
+        } else fs.unlinkSync(alvo);
+      } catch (eAp) {}
+    }
+    function podarBackups() {
+      // Mantem os 3 backups mais novos desta variante; resto sai.
+      try {
+        var nomes = fs.readdirSync(baseBackup).filter(function (nome) {
+          return /^\d{10,}$/.test(nome);
+        }).sort().reverse();
+        nomes.slice(3).forEach(function (nome) {
+          var alvo = path.join(baseBackup, nome);
+          if (path.resolve(alvo).indexOf(path.resolve(baseBackup) + path.sep) === 0) {
+            caApagar(alvo);
+          }
+        });
+      } catch (ePoda) {}
+    }
     function limparStaging() {
       try {
-        if (path.basename(staging).indexOf("orbe-update-") === 0 &&
-            fs.rmSync) fs.rmSync(staging, { recursive: true, force: true });
+        if (path.basename(staging).indexOf("orbe-update-") === 0) {
+          caApagar(staging);
+        }
       } catch (eLimpa) {}
     }
     try {
       // 1) grava tudo no staging e le de volta conferindo
-      CA_ARQUIVOS.forEach(function (rel) {
+      arquivos.forEach(function (rel) {
         var dest = path.join(staging, rel);
         garantirPasta(path.dirname(dest));
-        fs.writeFileSync(dest, baixados[rel], "utf8");
-        if (fs.readFileSync(dest, "utf8") !== baixados[rel]) {
+        if (caEhBinario(rel)) fs.writeFileSync(dest, baixados[rel]);
+        else fs.writeFileSync(dest, baixados[rel], "utf8");
+        if (caSha256(fs.readFileSync(dest)) !== caSha256(baixados[rel])) {
           throw new Error("conferencia falhou em " + rel);
         }
       });
       // 2) backup da versao atual fora de extensions
-      CA_ARQUIVOS.forEach(function (rel) {
+      arquivos.forEach(function (rel) {
         var atual = path.join(extPath, rel);
         if (fs.existsSync(atual)) {
           var copia = path.join(backup, rel);
@@ -1458,31 +1812,23 @@ function caAutoUpdate(info) {
       // 3) troca: renomeia staging por cima, arquivo a arquivo; se falhar
       //    no meio, restaura o backup inteiro (rollback).
       try {
-        CA_ARQUIVOS.forEach(function (rel) {
+        arquivos.forEach(function (rel) {
           var dest = path.join(extPath, rel);
           garantirPasta(path.dirname(dest));
           var tmp = dest + ".novo-" + carimbo;
           fs.copyFileSync(path.join(staging, rel), tmp);
           fs.renameSync(tmp, dest);
           // Leitura de volta: o que ficou no disco tem de ser o baixado.
-          if (fs.readFileSync(dest, "utf8") !== baixados[rel]) {
+          if (caSha256(fs.readFileSync(dest)) !== caSha256(baixados[rel])) {
             throw new Error("leitura de volta nao confere: " + rel);
           }
         });
       } catch (eTroca) {
-        CA_ARQUIVOS.forEach(function (rel) {
-          var copia = path.join(backup, rel);
-          var dest = path.join(extPath, rel);
-          try {
-            if (fs.existsSync(copia)) fs.copyFileSync(copia, dest);
-            else if (fs.existsSync(dest) && fs.statSync(dest).isFile()) {
-              fs.unlinkSync(dest); // arquivo criado pela troca: rollback apaga
-            }
-            var tmp = dest + ".novo-" + carimbo;
-            if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
-          } catch (eRb) {}
-        });
-        throw eTroca;
+        var falhasRb = restaurarBackup();
+        throw new Error(eTroca.message + (falhasRb.length
+          ? "; rollback NAO conferiu no disco em: " + falhasRb.join(", ") +
+            " (backup guardado em " + backup + ")"
+          : "; versao anterior restaurada e conferida no disco"));
       }
       // Sucesso SO com a versao conferida no disco (manifest + main.js):
       // divergiu, o catch abaixo restaura o backup (rollback).
@@ -1493,28 +1839,29 @@ function caAutoUpdate(info) {
       var mMain = mainDisco.match(/var CA_VERSION = "([\d.]+)";/);
       if (!mMan || mMan[1] !== String(info.version) ||
           !mMain || mMain[1] !== String(info.version)) {
-        // rollback manual aqui: o catch externo so registra
-        CA_ARQUIVOS.forEach(function (rel) {
-          var copia = path.join(backup, rel);
-          var dest = path.join(extPath, rel);
-          try {
-            if (fs.existsSync(copia)) fs.copyFileSync(copia, dest);
-            else if (fs.existsSync(dest)) fs.unlinkSync(dest);
-          } catch (eRb2) {}
-        });
+        var falhasRb2 = restaurarBackup();
         throw new Error("versao no disco nao confere (manifest " +
           (mMan ? mMan[1] : "?") + ", painel " + (mMain ? mMain[1] : "?") +
-          ", esperada " + info.version + "); versao anterior restaurada");
+          ", esperada " + info.version + ")" + (falhasRb2.length
+            ? "; rollback NAO conferiu no disco em: " + falhasRb2.join(", ") +
+              " (backup guardado em " + backup + ")"
+            : "; versao anterior restaurada e conferida no disco"));
       }
       try { localStorage.setItem(PENDING_KEY, info.version); } catch (eP) {}
       registrar("update", "instalada " + info.version + " variante " + VARIANTE +
                 " preservada, sha256 ok, backup fora de extensions");
+      podarBackups();
       caSetEstado("concluida-aguardando-reiniciar", "atualização concluída — reinicie");
       status("atualização concluída — reinicie", "ok");
     } catch (e) {
       registrar("update-erro", String(e.message || e).slice(0, 160));
-      caSetEstado("falhou", "Nao consegui gravar a atualizacao (" + e.message +
-        "). A versao anterior foi mantida/restaurada.");
+      var msgFalha = String(e.message || e);
+      caSetEstado("falhou", "Nao consegui gravar a atualizacao (" + msgFalha + ")" +
+        (/rollback NAO conferiu/.test(msgFalha)
+          ? ". Confira o backup nomeado acima antes de usar o painel."
+          : /restaurada e conferida/.test(msgFalha)
+            ? "."
+            : ". A versao anterior foi mantida."));
     }
     limparStaging();
     encerrar();
@@ -1527,8 +1874,9 @@ function caCheckUpdate(manual) {
   caFetch(caUpdateUrl() + "?t=" + Date.now(), 12000)
     .then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
+      return caLerLimitado(r, 256 * 1024, false);
     })
+    .then(function (txt) { return JSON.parse(txt); })
     .then(function (info) {
       var pend = null;
       try { pend = lerStorage(PENDING_KEY, "carrossel_pending_update"); } catch (e) {}
@@ -1550,6 +1898,9 @@ function caCheckUpdate(manual) {
         renderChangelog(info.changelog || (info.notes ? [info.notes] : []),
                         info.name || ("v" + info.version));
         $("updateTop").style.display = "block";
+        // Aviso de reiniciar pode ter escondido o botao: versao nova
+        // de verdade mostra ele de volta.
+        $("btnUpdateNow").style.display = "";
         $("btnUpdateTopClose").onclick = function () { $("updateTop").style.display = "none"; };
         var confirmouFechar = false;
         $("btnUpdateNow").onclick = function () {
@@ -1597,114 +1948,28 @@ function mostrarAba(nome) {
 function hostAtual() {
   try { return cs.getHostEnvironment().appName; } catch (e) { return "AEFT"; }
 }
-// Premiere: o After Effects cria o carrossel num .aep e o Premiere importa
-// a comp via Dynamic Link (editavel, sem renderizar).
-function criarViaDynamicLink(cfg) {
-  var fs = nodeRequire("fs"), cp = nodeRequire("child_process"),
-      os = nodeRequire("os"), path = nodeRequire("path");
-  if (!fs || !cp || !os || !path) {
-    status("Node indisponivel no painel do Premiere.", "erro", "HOST_INDISPONIVEL");
-    return;
-  }
-  var aeExe = null, base = "C:\\Program Files\\Adobe";
-  try {
-    fs.readdirSync(base).filter(function (d) { return d.indexOf("Adobe After Effects") === 0; })
-      .sort().reverse().forEach(function (d) {
-        var cand = path.join(base, d, "Support Files", "AfterFX.exe");
-        if (!aeExe && fs.existsSync(cand)) aeExe = cand;
-      });
-  } catch (e) {}
-  if (!aeExe) { status("After Effects nao encontrado neste PC (necessario p/ Dynamic Link).", "erro"); return; }
-  var pastaTmp = path.join(os.tmpdir(), "orbe-dynamiclink");
-  try { fs.mkdirSync(pastaTmp, { recursive: true }); } catch (e) {}
-  var carimbo = Date.now();
-  var aep = path.join(pastaTmp, "orbe-" + carimbo + ".aep");
-  var jsx = path.join(pastaTmp, "orbe-" + carimbo + ".jsx");
-  var hostPath = path.join(normalizarCaminhoSistema(cs.getSystemPath(SystemPath.EXTENSION)), "host", "hostscript.jsx")
-    .replace(/\\/g, "\\\\");
-  // beginSuppressDialogs: sem dialogo modal travando o AfterFX -r (ex.:
-  // pergunta de salvar projeto aberto). O log sai mesmo se criar falhar.
-  var script = "app.beginSuppressDialogs();\n" +
-    "try { app.newProject(); } catch (eNovo) {}\n" +
-    "$.evalFile(File(\"" + hostPath + "\"));\n" +
-    "var r = CARROSSEL_criar(" + JSON.stringify(JSON.stringify(cfg)) + ");\n" +
-    "var f = File(\"" + aep.replace(/\\/g, "\\\\") + "\");\n" +
-    "app.project.save(f);\n" +
-    "var log = File(\"" + (aep + ".json").replace(/\\/g, "\\\\") + "\");\n" +
-    "log.open(\"w\"); log.write(r); log.close();\n";
-  fs.writeFileSync(jsx, script, "utf8");
-  status("After Effects criando o carrossel p/ Dynamic Link (pode levar um minuto)...");
-  var proc = cp.spawn(aeExe, ["-noui", "-r", jsx], { detached: false });
-  if (proc && proc.on) proc.on("error", function () {
-    registrar("dynamic-link", "spawn do AfterFX falhou");
-  });
-  var tentativas = 0;
-  var timer = setInterval(function () {
-    tentativas++;
-    if (fs.existsSync(aep + ".json") && fs.existsSync(aep)) {
-      clearInterval(timer);
-      try { proc.kill(); } catch (e) {}
-      var out;
-      try { out = JSON.parse(fs.readFileSync(aep + ".json", "utf8")); }
-      catch (e) { out = { ok: false, code: "HOST_RESPOSTA_INVALIDA", message: "Resposta invalida do After Effects." }; }
-      out = DOM.normalizarResposta(out);
-      if (!out.ok) { status(out.message, "erro", out.code); return; }
-      ultimoResultado = out;
-      var nomeComp = (out.renderComps && out.renderComps[0]) || "";
-      chamarHostScript("CARROSSEL_importarCompAE(" + JSON.stringify(aep) + "," +
-        JSON.stringify(nomeComp) + ")", function (imp) {
-        status(imp.message, imp.ok ? "ok" : "erro", imp.code);
-        if (imp.ok) mostrarAba("finalizar");
-      });
-    } else if (tentativas > 240) {
-      clearInterval(timer);
-      try { proc.kill(); } catch (e) {}
-      status("After Effects demorou demais p/ criar. Tente de novo.", "erro");
-    }
-  }, 1000);
-}
 function enviarCorrecao() {
   var tipo = $("corrTipo").value;
   var texto = $("corrTexto").value.trim();
   if (!texto) { status("Escreve o problema ou a sugestao antes de enviar.", "erro"); return; }
-  var host = hostAtual() === "PPRO" ? "Premiere" : "After Effects";
   var titulo = "[PixelOrbit " + CA_DISPLAY + "] " + (tipo === "problema" ? "Problema" : "Sugestao") +
     " - " + texto.split("\n")[0].slice(0, 70);
-  var corpo = texto + "\n\n---\nPixelOrbit " + CA_DISPLAY + " | " + host +
+  var corpo = texto + "\n\n---\nPixelOrbit " + CA_DISPLAY +
+    " | After Effects" +
     " | Modo: " + $("modo").value +
     ($("corrNome").value.trim() ? " | De: " + $("corrNome").value.trim() : "");
   // Diagnostico so entra com consentimento explicito (caixa marcada).
-  // Sem marcar, nada tecnico sai; e nunca ha envio automatico sem clique.
   if ($("optIncluirDiagnostico") && $("optIncluirDiagnostico").checked) {
     corpo += "\n\nDiagnostico (autorizado pelo usuario):\n" + montarDiagnostico();
   }
-  var token = "";
-  token = caToken();
-  if (!token) {
-    var area = document.createElement("textarea");
-    area.value = titulo + "\n\n" + corpo;
-    document.body.appendChild(area); area.select();
-    try { document.execCommand("copy"); } catch (e) {}
-    document.body.removeChild(area);
-    status("Relatorio copiado. Cole e envie p/ gente (ou cole seu token em Acesso privado p/ enviar direto daqui).", "ok");
-    return;
-  }
-  status("Enviando...");
-  fetch("https://api.github.com/repos/" + CA_REPO + "/issues", {
-    method: "POST",
-    headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
-               "Content-Type": "application/json" },
-    body: JSON.stringify({ title: titulo, body: corpo,
-      labels: [tipo === "problema" ? "problema" : "sugestao"] })
-  }).then(function (r) {
-    if (!r.ok) throw new Error("GitHub respondeu " + r.status);
-    return r.json();
-  }).then(function () {
-    $("corrTexto").value = "";
-    status("Recebido! Obrigado por ajudar a deixar o PixelOrbit redondo.", "ok");
-  }).catch(function (e) {
-    status("Nao consegui enviar (" + e.message + "). Confira o token em Acesso privado.", "erro");
-  });
+  // Sem token guardado no painel (0.62): o relatorio sai copiado e a
+  // pessoa cola onde quiser. Nada e enviado automaticamente.
+  var area = document.createElement("textarea");
+  area.value = titulo + "\n\n" + corpo;
+  document.body.appendChild(area); area.select();
+  try { document.execCommand("copy"); } catch (e) {}
+  document.body.removeChild(area);
+  status("Relatorio copiado. Cole e envie pra gente.", "ok");
 }
 
 
@@ -1903,11 +2168,21 @@ function init() {
     ligar("btnCriar", "click", function () {
       if (trialExpirado()) { aplicarTrial(); status("Periodo de teste encerrado.", "erro"); return; }
       var p = coletar();
-      if (p.fonteItens !== "selecionadas" && p.slides.length < 2) { p.slides = [1,2,3,4,5].map(function (i) { return { headline: "Foto " + i, kicker: "", sub: "", tag: "", imagem: "" }; }); }
-      if (p.fonteItens !== "selecionadas" && (p.modo === "cilindro" || p.modo === "hexagono" || p.modo === "texto3d" || p.modo === "circular2d" || p.modo === "orbit" || p.modo === "esfera") && p.slides.length < 3) {
-        status("No anel 3D use pelo menos 3 cards (5 a 8 fica melhor).", "erro"); return;
+      // Card vazio nao vira "Foto 1..5" inventado (e o operacaoId ja
+      // foi calculado sobre o conteudo real): falta card, avisa.
+      var minimo = DOM.minimoCards(p.modo);
+      if (p.fonteItens !== "selecionadas" && p.slides.length < minimo) {
+        status("Este modo precisa de pelo menos " + minimo + " cards" +
+          (minimo === 3 ? " (anel com 2 nao fecha)" : "") + "; voce tem " +
+          p.slides.length + " preenchido(s). Arraste midias ou use o Exemplo na aba Cards.",
+          "erro", "SEM_CARDS"); return;
       }
-      if (hostAtual() === "PPRO") { criarViaDynamicLink(p); return; }
+      if (p.fonteItens === "selecionadas" && stage.selecaoTotal > 0 &&
+          stage.selecaoTotal < minimo) {
+        status("Selecione pelo menos " + minimo + " camadas na comp ativa" +
+          (minimo === 3 ? " (anel com 2 nao fecha)" : "") + ".",
+          "erro", "SEM_SELECAO"); return;
+      }
       status("Criando no After Effects…");
       $("btnCriar").disabled = true;
       chamarHost("CARROSSEL_criar", p, function (out) {
@@ -1915,9 +2190,15 @@ function init() {
         if (out.ok) {
           ultimoResultado = out;
           $("btnRender").disabled = false;
-          $("btnAtualizar").disabled = false;
+          // Atualizar midias so onde ha comps Midia (painel, nao
+          // selecionadas/texto): botao nao promete o que nao existe.
+          $("btnAtualizar").disabled = out.temMidiasAtualizaveis === false;
+          $("btnAtualizar").title = out.temMidiasAtualizaveis === false
+            ? "Este carrossel nao tem comps de midia p/ atualizar (selecionadas/texto)"
+            : "Troque as imagens e clique para atualizar os cards criados";
           $("btnPreview").disabled = false;
           if ($("btnRemover")) $("btnRemover").disabled = false;
+          preencherCompsPreview(out);
           status(out.message, "ok");
           mostrarAba("finalizar");
           gerarPreview(false);
@@ -1950,8 +2231,10 @@ function init() {
         if (out.ok) {
           ultimoResultado = out;
           $("btnRender").disabled = false;
+          $("btnAtualizar").disabled = true;
           $("btnPreview").disabled = false;
           if ($("btnRemover")) $("btnRemover").disabled = false;
+          preencherCompsPreview(out);
           mostrarAba("finalizar");
           gerarPreview(false);
         }
@@ -1961,7 +2244,7 @@ function init() {
     ligar("btnRender", "click", function () {
       if (!ultimoResultado) return;
       status("Escolha a pasta de saída no After Effects…");
-      chamarHost("CARROSSEL_render", { comps: ultimoResultado.renderComps || [] }, function (out) {
+      chamarHost("CARROSSEL_render", { comps: ultimoResultado.renderComps || [], operacaoId: ultimoResultado.operacaoId || "", pasta: ultimoResultado.pasta || "" }, function (out) {
         status(out.message, out.ok ? "ok" : "erro", out.code);
       });
     });
@@ -1987,13 +2270,14 @@ function init() {
       if (!ultimoResultado) return;
       var p = coletar();
       status("Atualizando mídias dos cards…");
-      chamarHost("CARROSSEL_atualizarMidias", { pasta: ultimoResultado.pasta, slides: p.slides, midiaOpcoes: p.midiaOpcoes }, function (out) {
+      chamarHost("CARROSSEL_atualizarMidias", { pasta: ultimoResultado.pasta, operacaoId: ultimoResultado.operacaoId || "", slides: p.slides, midiaOpcoes: p.midiaOpcoes }, function (out) {
         status(out.message, out.ok ? "ok" : "erro", out.code);
       });
     });
   });
   secaoInit("preview", function () {
     ligar("btnPreview", "click", function () { gerarPreview(true); });
+    ligar("pvComp", "change", function () { gerarPreview(false); });
     ligar("btnPvPlay", "click", function () { pv.tocando ? pvParar() : pvTocar(); });
     ligar("pvScrub", "input", function () { pvParar(); pvMostrar(parseInt($("pvScrub").value, 10)); });
     ligar("curvatura", "input", function () { $("curvOut").textContent = $("curvatura").value + "%"; salvarDebounced(); desenharStageEstatico(); });
@@ -2001,17 +2285,6 @@ function init() {
     ligar("pausa", "input", function () { $("pausaOut").textContent = $("pausa").value + "%"; salvarDebounced(); desenharStageEstatico(); });
   });
   secaoInit("atualizacoes e diagnostico", function () {
-    try { $("ghToken").value = caToken(); } catch (eT) {}
-    ligar("ghToken", "change", function () {
-      try { localStorage.setItem(TOKEN_KEY, $("ghToken").value.trim()); } catch (eT2) {}
-      status($("ghToken").value.trim() ? "Acesso privado salvo neste computador." : "Acesso privado removido.");
-    });
-    ligar("btnGerarChave", "click", function () {
-      var url = "https://github.com/settings/tokens/new?description=PixelOrbit%20atualizacao&scopes=repo";
-      if (abrirLinkExterno(url, "gerar a chave")) {
-        status("Gere a chave na pagina que abriu, copie e cole no campo acima. So uma vez.");
-      }
-    });
     ligar("btnCheckUpdate", "click", function () { caCheckUpdate(true); });
     var chkBeta = $("optCanalBeta");
     if (chkBeta) chkBeta.checked = canalBetaAtivo();
@@ -2059,12 +2332,21 @@ function init() {
       var b = $("btnOnbIdioma");
       if (b && b.focus) b.focus();
     });
-    var caixaTour = $("onboarding");
-    if (caixaTour) caixaTour.addEventListener("keydown", function (ev) {
+    // Esc/setas valem com o tour aberto mesmo sem foco na caixa dele
+    // (antes so funcionava clicando dentro do tour). Setas nao roubam
+    // quem esta digitando num campo.
+    document.addEventListener("keydown", function (ev) {
       if (!tour.ativo) return;
+      var alvo = ev.target;
+      var digitando = alvo && (alvo.tagName === "INPUT" ||
+        alvo.tagName === "TEXTAREA" || alvo.tagName === "SELECT" ||
+        alvo.isContentEditable);
       if (ev.key === "Escape") { ev.preventDefault(); tourPular(); }
-      else if (ev.key === "ArrowRight") { ev.preventDefault(); tourProximo(); }
-      else if (ev.key === "ArrowLeft") { ev.preventDefault(); tourVoltar(); }
+      else if (!digitando && ev.key === "ArrowRight") {
+        ev.preventDefault(); tourProximo();
+      } else if (!digitando && ev.key === "ArrowLeft") {
+        ev.preventDefault(); tourVoltar();
+      }
     });
     if (typeof window !== "undefined" && window.addEventListener) {
       window.addEventListener("resize", tourPosicionar);
@@ -2088,10 +2370,6 @@ function init() {
       b.addEventListener("click", function () { mostrarAba(b.dataset.aba); });
     });
     mostrarAba("criar");
-    if (hostAtual() === "PPRO") {
-      $("btnCriar").textContent = "Criar carrossel (Dynamic Link c/ After Effects)";
-      status("Voce esta no Premiere: o carrossel nasce no After Effects e entra aqui via Dynamic Link, editavel.");
-    }
     montarGaleria();
     ligar("modo", "change", sincronizarGaleria);
     ligar("btnStagePlay", "click", function () {

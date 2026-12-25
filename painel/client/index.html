@@ -10,7 +10,7 @@
   <div class="logo" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="header-text">
     <h1>PixelOrbit <span>Carousel Studio</span></h1>
-    <p>After Effects · Alpha 0.61</p>
+    <p>After Effects · Alpha 0.63</p>
   </div>
   <div class="header-pills">
     <span id="hostStatus" class="pill">…</span>
@@ -322,7 +322,8 @@
 <section class="card" id="previewCard" data-aba="finalizar">
   <div class="row between">
     <h2>Preview animado <span class="muted">(frames reais da comp)</span></h2>
-    <button id="btnPreview" class="ghost" type="button" disabled>Gerar preview</button>
+    <span class="row"><label class="fld pv-comp"><span>Comp</span><select id="pvComp" disabled aria-label="Comp do preview animado"></select></label>
+    <button id="btnPreview" class="ghost" type="button" disabled>Gerar preview</button></span>
   </div>
   <div class="pv-anim">
     <img id="pvAnimImg" alt="Preview animado do carrossel">
@@ -364,11 +365,6 @@
   <div class="row">
     <button id="btnVerTour" class="ghost" type="button">Ver o tour de novo</button>
   </div>
-  <details><summary>Acesso privado de atualização</summary>
-    <div class="row"><button id="btnGerarChave" class="ghost" type="button">1 · Gerar minha chave no GitHub</button></div>
-    <label class="fld"><span>2 · Token do GitHub (só seu, fica neste PC)</span>
-    <input id="ghToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
-  </details>
 </section>
 
 <section class="card" data-aba="correcoes">

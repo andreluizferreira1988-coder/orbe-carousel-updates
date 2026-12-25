@@ -72,6 +72,15 @@ CSInterface.prototype.getSystemPath = function (pathType) {
 // link invalido ou fora do host devolve false p/ o painel avisar.
 CSInterface.prototype.openURLInDefaultBrowser = function (url) {
     if (!url || !/^https?:\/\//i.test(String(url))) return false;
+    // 0.63: a API mora em window.cep.util (o __adobe_cep__ nao tem o
+    // metodo no CEP real: o botao devolvia false sempre).
+    try {
+        if (typeof window !== "undefined" && window.cep && window.cep.util &&
+            typeof window.cep.util.openURLInDefaultBrowser === "function") {
+            var res = window.cep.util.openURLInDefaultBrowser(String(url));
+            return !(res && res.err);
+        }
+    } catch (e) { return false; }
     if (window.__adobe_cep__ &&
         typeof window.__adobe_cep__.openURLInDefaultBrowser === "function") {
         window.__adobe_cep__.openURLInDefaultBrowser(String(url));

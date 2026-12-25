@@ -11,6 +11,70 @@
   var EXT_VIDEO = ["mp4", "mov", "m4v", "avi", "mpg", "mpeg", "wmv"];
   var TAMANHO_MAX_MIDIA = 2 * 1024 * 1024 * 1024; // 2 GB por arquivo
 
+  // Mapa unico painel x host: alias da galeria -> modo que o motor cria.
+  // A previa usa o mesmo mapa (antes graderadial/grademorph/gradeesfera/
+  // screenwall/sequenciador/textcarousel caiam no desenho generico).
+  var MAPA_MODOS = { coverflow: "linear", curvedwall: "cilindro",
+    orbit: "circular2d", stack: "slides", esfera: "circular2d",
+    cccylinder: "cilindro", graderadial: "circular2d",
+    grademorph: "slides", gradeesfera: "circular2d",
+    screenwall: "grade", sequenciador: "slides",
+    textcarousel: "texto3d" };
+  function modoCanonico(modo) { return MAPA_MODOS[modo] || modo; }
+  // Anel (3D ou plano) com 2 cards nao e anel: minimo 3 em todo alias
+  // que vira cilindro/hexagono/texto3d/circular2d, nao so nos nomes
+  // que o painel lembrava. Fileira/grade/slides/caminho aceitam 2.
+  function minimoCards(modo) {
+    var m = modoCanonico(modo);
+    return (m === "cilindro" || m === "hexagono" || m === "texto3d" ||
+            m === "circular2d") ? 3 : 2;
+  }
+  function tamanhoCard(W, H, aspecto) {
+    aspecto = aspecto || 0.8;
+    var cardH = (W > H ? H * 0.58 : H * 0.5);
+    var cardW = cardH * aspecto;
+    if (cardW > W * 0.54) { cardW = W * 0.54; cardH = cardW / aspecto; }
+    return { w: Math.round(cardW), h: Math.round(cardH) };
+  }
+  // Geometria do circular2d que CABE na comp em qualquer formato:
+  // raio + meia-diagonal do card escalado <= metade do menor lado
+  // (com margem). Antes raio=min*0,34 com card de ~0,58H cortava em
+  // 16:9, 4:5, 9:16 e 1:1. Escala devolvida e a do slider
+  // EscalaGlobal padrao (100% do painel = esta escala que cabe).
+  function geometriaCircular(W, H, cardW, cardH, espacamento) {
+    var menor = Math.min(W, H);
+    var disponivel = menor / 2 - menor * 0.02;
+    var meiaDiagonal = Math.sqrt(cardW * cardW + cardH * cardH) / 2;
+    var raio = menor * 0.30 * (1 + (espacamento || 0));
+    raio = Math.max(disponivel * 0.25, Math.min(disponivel * 0.68, raio));
+    var escala = (disponivel - raio) / meiaDiagonal;
+    escala = Math.max(0.12, Math.min(1, escala));
+    return { raio: Math.round(raio), escala: escala,
+             escalaPct: Math.round(escala * 1000) / 10,
+             alcance: raio + meiaDiagonal * escala,
+             disponivel: disponivel };
+  }
+  // Atualizador: lista de arquivos do canal (mecanismo p/ arquivo novo
+  // futuro sem trocar o painel antes). So caminho relativo seguro de
+  // extensao conhecida, sem "..", teto de 30 arquivos.
+  var EXT_ATUALIZACAO = ["js", "css", "html", "xml", "jsx", "png", "svg", "json"];
+  function arquivoAtualizacaoValido(rel) {
+    var r = String(rel || "");
+    if (!/^[A-Za-z0-9_\-\.]+(\/[A-Za-z0-9_\-\.]+)*$/.test(r)) return false;
+    if (r.indexOf("..") >= 0) return false;
+    var ext = r.split(".").pop().toLowerCase();
+    return EXT_ATUALIZACAO.indexOf(ext) >= 0;
+  }
+  function listaArquivosAtualizacao(base, declarados) {
+    var saida = [], vistos = {};
+    (base || []).concat(declarados || []).forEach(function (rel) {
+      if (arquivoAtualizacaoValido(rel) && !vistos[rel] && saida.length < 30) {
+        vistos[rel] = 1; saida.push(rel);
+      }
+    });
+    return saida;
+  }
+
   // Contrato de erro do pack: todo erro tem codigo estavel + mensagem pt-BR
   // dizendo o que aconteceu e o que fazer. Resposta crua nunca chega aqui.
   var ERROS = {
@@ -32,7 +96,6 @@
     PREVIEW_FALHOU: "Falhou ao gerar o preview animado.",
     EXPORTAR_FALHOU: "Falhou ao exportar a ponte 3D.",
     SELECAO_FALHOU: "Não consegui ler a seleção da comp ativa.",
-    DYNAMIC_LINK_FALHOU: "O Premiere não importou a comp do After Effects.",
     HOST_SEM_RECURSO: "Esta versão do programa não tem o recurso necessário. Atualize o programa e tente de novo.",
     HOST_VERSAO_ANTIGA: "O PixelOrbit precisa do After Effects 2022 ou mais novo. Atualize o programa para criar carrosséis.",
     DADOS_INVALIDOS: "Dados inválidos vindos do painel. Feche e abra o painel.",
@@ -51,6 +114,7 @@
     LINK_INVALIDO: "O link está inválido nesta versão.",
     LINK_NAO_ABRIU: "Não consegui abrir o link no navegador. Tente de novo; se persistir, copie o diagnóstico.",
     UPDATE_VARIANTE_DIVERGENTE: "A atualização do canal é de outra variante do PixelOrbit e foi recusada sem alterar nada.",
+    MIDIA_NAO_ENCONTRADA: "Uma mídia não foi encontrada no disco e o card não foi criado com número no lugar da foto. Confira o caminho e tente de novo.",
     MIDIA_SEM_DIMENSAO: "Uma mídia não tem imagem (áudio ou arquivo inválido) e não pode virar card. Troque por foto ou vídeo.",
     UPDATE_SEM_MARCADOR_VARIANTE: "Não confirmei a variante nos arquivos baixados; atualização recusada sem alterar nada."
   };
@@ -432,6 +496,16 @@
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.63", notas: [
+      "Botao de contato abre de verdade (API certa do CEP).",
+      "Atualizador le com teto durante o download e nao declara restaurado sem conferir.",
+      "Texto com caractere quebrado nao mata o clique; aviso de reiniciar dispensado nao volta."] },
+    { versao: "Alpha 0.62", notas: [
+      "Sucesso só com conferência de verdade: cards criados contados contra os pedidos em todo modo (anel, selecionadas e reaplicar), mídia que sumiu do disco barra a criação nomeando o arquivo em vez de virar card numerado, e render/atualizar mídias parcial aparece como parcial, nunca como pronto.",
+      "Circular 2D agora cabe na comp em 16:9, 4:5, 9:16 e 1:1; a prévia usa o mesmo mapa de modos, formato, escala, espaçamento e verso do motor, e o preview animado deixa escolher qual comp ver (slides um a um).",
+      "Camadas selecionadas preservam trim, transform, máscara, efeitos e time-remap viáveis, nomeando o que não deu para preservar; Remover não apaga reaproveitamento seu fora do carrossel.",
+      "Modo leve de verdade: desliga o visual premium pesado no motor e a prévia animada/miniaturas/base64 no painel (o padrão continua premium; ligue o leve em PC fraco). Atualizador inclui o ícone, aceita arquivo novo declarado no canal, limita download, poda backups e confere o rollback no disco. Token do GitHub removido: canal público, sem chave guardada no painel."
+    ] },
     { versao: "Alpha 0.61", notas: [
       "Onboarding restaurado: o tour de primeira abertura volta a aparecer (X, Pular tour e Começar, em português ou inglês, no tema grafite + verde-limão). Quem já usava também vê uma vez nesta versão — antes, ter sessão/presets salvos marcava o tour como visto sem ele nunca ter aparecido.",
       "Concluir, pular ou fechar no X grava e o tour não repete; para rever, Atualizações > Ajuda > Ver o tour de novo. Funções e variantes iguais às da 0.60."
@@ -583,7 +657,22 @@
     };
   }
 
+
+  // Script painel->host seguro (0.63): surrogate solto fazia
+  // encodeURIComponent lancar URIError e matar o clique sem status.
+  function montarScriptHost(fn, payload) {
+    var json = JSON.stringify(payload || {})
+      .replace(/\\ud[89ab][0-9a-f]{2}\\ud[c-f][0-9a-f]{2}/gi,
+               function (m) { return "\u0001" + m.slice(1); })
+      .replace(/\\ud[89ab][0-9a-f]{2}/gi, "\\ufffd")
+      .replace(/\\ud[c-f][0-9a-f]{2}/gi, "\\ufffd")
+      .replace(/\u0001/g, "\\");
+    return String(fn).replace(/[^A-Za-z0-9_]/g, "") +
+      '(decodeURIComponent("' + encodeURIComponent(json) + '"))';
+  }
+
   global.ORBE_DOMAIN = {
+    montarScriptHost: montarScriptHost,
     MAX_CARDS: MAX_CARDS, EXT_FOTO: EXT_FOTO, EXT_VIDEO: EXT_VIDEO,
     TAMANHO_MAX_MIDIA: TAMANHO_MAX_MIDIA, ERROS: ERROS,
     mensagemErro: mensagemErro, normalizarResposta: normalizarResposta,
@@ -598,6 +687,11 @@
     preservarVariante: preservarVariante,
     MODOS: MODOS, montarPreset: montarPreset, validarPreset: validarPreset,
     sanitizarDiagnostico: sanitizarDiagnostico, criarCache: criarCache,
-    tourIdioma: tourIdioma, TOUR_TEXTOS: TOUR_TEXTOS, tourPassos: tourPassos
+    tourIdioma: tourIdioma, TOUR_TEXTOS: TOUR_TEXTOS, tourPassos: tourPassos,
+    MAPA_MODOS: MAPA_MODOS, modoCanonico: modoCanonico,
+    minimoCards: minimoCards, tamanhoCard: tamanhoCard,
+    geometriaCircular: geometriaCircular,
+    arquivoAtualizacaoValido: arquivoAtualizacaoValido,
+    listaArquivosAtualizacao: listaArquivosAtualizacao
   };
 })(typeof window !== "undefined" ? window : this);
