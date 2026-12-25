@@ -1,0 +1,90 @@
+{
+  "tipo": "pixelorbit-presets-proprios",
+  "versao": 1,
+  "presets": [
+    {
+      "id": "transparente-limpo",
+      "nome": "Transparente limpo",
+      "biblioteca": {
+        "fundo": "transparente",
+        "reflexo": "nenhum",
+        "sombra": "suave",
+        "card": "fosco"
+      },
+      "estilo": "apple-escuro",
+      "fonte": "Arial-BoldMT"
+    },
+    {
+      "id": "transparente-neon",
+      "nome": "Transparente neon",
+      "biblioteca": {
+        "fundo": "transparente",
+        "reflexo": "brilho",
+        "sombra": "contato",
+        "card": "neon"
+      },
+      "estilo": "grafite",
+      "fonte": "LiberationSans-Bold"
+    },
+    {
+      "id": "vidro-limpo",
+      "nome": "Vidro limpo",
+      "biblioteca": {
+        "fundo": "degrade",
+        "reflexo": "chao-suave",
+        "sombra": "suave",
+        "card": "vidro"
+      },
+      "estilo": "apple-escuro",
+      "fonte": "LiberationSans-Bold"
+    },
+    {
+      "id": "metal-dourado",
+      "nome": "Metal dourado",
+      "biblioteca": {
+        "fundo": "vinheta",
+        "reflexo": "espelho",
+        "sombra": "dramatica",
+        "card": "metal"
+      },
+      "estilo": "areia",
+      "fonte": "LiberationSerif-Bold"
+    },
+    {
+      "id": "papel-editorial",
+      "nome": "Papel editorial",
+      "biblioteca": {
+        "fundo": "solido",
+        "reflexo": "nenhum",
+        "sombra": "contato",
+        "card": "papel"
+      },
+      "estilo": "areia",
+      "fonte": "LiberationSerif-Bold"
+    },
+    {
+      "id": "oceano-profundo",
+      "nome": "Oceano profundo",
+      "biblioteca": {
+        "fundo": "aurora",
+        "reflexo": "chao-suave",
+        "sombra": "suave",
+        "card": "vidro"
+      },
+      "estilo": "oceano",
+      "fonte": "DejaVuSans-Bold"
+    },
+    {
+      "id": "grade-lima",
+      "nome": "Grade lima",
+      "biblioteca": {
+        "fundo": "grade",
+        "reflexo": "brilho",
+        "sombra": "contato",
+        "card": "contorno"
+      },
+      "estilo": "lima",
+      "fonte": "DejaVuSans-Bold"
+    }
+  ]
+}
