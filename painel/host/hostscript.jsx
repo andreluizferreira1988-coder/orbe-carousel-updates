@@ -1,4 +1,4 @@
-// PixelOrbit Carousel Studio Alpha 0.65 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
+// PixelOrbit Carousel Studio Alpha 0.66 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
 // Plugin separado do PixelFlow. Modos: cilindro, hexagono, linear (Apple),
 // texto3d e slides. Expressoes universais (indice, nao nome localizado).
 // Referencias de comportamento estudadas: tutoriais publicos de carrossel 3D /
