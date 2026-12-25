@@ -1,0 +1,63 @@
+{
+  "tipo": "pixelorbit-biblioteca",
+  "versao": "0.64",
+  "origem": "assets proprios procedurais gerados para o PixelOrbit; fontes livres com licenca ao lado",
+  "classes": {
+    "fundos": [
+      "aurora",
+      "degrade",
+      "grade",
+      "solido",
+      "transparente",
+      "vinheta"
+    ],
+    "reflexos": [
+      "brilho",
+      "chao-suave",
+      "espelho",
+      "nenhum"
+    ],
+    "sombras": [
+      "contato",
+      "dramatica",
+      "nenhuma",
+      "suave"
+    ],
+    "estilos-card": [
+      "contorno",
+      "fosco",
+      "metal",
+      "neon",
+      "papel",
+      "vidro"
+    ],
+    "icones": [
+      "atualizar",
+      "cards",
+      "carrossel",
+      "correcoes",
+      "estilo",
+      "finalizar",
+      "fonte",
+      "fundo",
+      "preset",
+      "reflexo",
+      "sombra",
+      "texto"
+    ],
+    "fontes": [
+      "LiberationSans-Bold.ttf",
+      "LiberationSerif-Bold.ttf",
+      "DejaVuSans-Bold.ttf"
+    ],
+    "presets": [
+      "transparente-limpo",
+      "transparente-neon",
+      "vidro-limpo",
+      "metal-dourado",
+      "papel-editorial",
+      "oceano-profundo",
+      "grade-lima"
+    ]
+  }
+}
