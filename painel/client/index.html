@@ -10,7 +10,7 @@
   <div class="logo" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="header-text">
     <h1>PixelOrbit <span>Carousel Studio</span></h1>
-    <p>After Effects · Alpha 0.63</p>
+    <p>After Effects · Alpha 0.65</p>
   </div>
   <div class="header-pills">
     <span id="hostStatus" class="pill">…</span>
@@ -34,9 +34,21 @@
   <p id="updateTopNotes"></p>
   <div class="row">
     <button id="btnUpdateNow" class="primary small" type="button">Atualizar agora</button>
+    <button id="btnUpdateCancelar" class="ghost" type="button" style="display:none">Cancelar download</button>
+    <button id="btnUpdateContinuar" class="ghost" type="button" style="display:none">Continuar download</button>
     <button id="btnUpdateTopClose" class="ghost" type="button">Depois</button>
   </div>
   <p id="updateTopStatus" class="hint" role="status" aria-live="polite"></p>
+</div>
+<div id="diagOptinBox" class="update-top" style="display:none" role="dialog" aria-modal="false" aria-labelledby="diagOptinTitulo">
+  <b id="diagOptinTitulo"></b>
+  <p id="diagOptinTexto"></p>
+  <p class="hint" id="diagOptinRevogavel"></p>
+  <div class="row">
+    <button id="btnDiagAceitar" class="primary small" type="button"></button>
+    <button id="btnDiagRecusar" class="ghost" type="button"></button>
+    <button id="btnDiagIdioma" class="ghost" type="button" aria-label="Switch diagnostic consent language"></button>
+  </div>
 </div>
 <div id="trialBox" class="update-top" style="display:none">
   <b>Período de teste encerrado</b>
@@ -161,6 +173,9 @@
         <option value="Georgia-Bold">Georgia Bold</option>
         <option value="Verdana-Bold">Verdana Bold</option>
         <option value="TrebuchetMS-Bold">Trebuchet Bold</option>
+        <option value="LiberationSans-Bold">Liberation Sans Bold (embutida)</option>
+        <option value="LiberationSerif-Bold">Liberation Serif Bold (embutida)</option>
+        <option value="DejaVuSans-Bold">DejaVu Sans Bold (embutida)</option>
       </select>
     </label>
   </div>
@@ -231,6 +246,9 @@
           <option value="fosco">Fosco premium</option>
           <option value="vidro">Vidro (liquid glass)</option>
           <option value="metal">Metal dourado</option>
+          <option value="neon">Neon</option>
+          <option value="papel">Papel editorial</option>
+          <option value="contorno">Contorno</option>
         </select>
       </label>
       <label class="fld"><span>Render 3D</span>
@@ -246,7 +264,7 @@
     <div class="checks">
       <label><input id="optPremium" type="checkbox" checked> Visual premium ligado</label>
       <label><input id="optSombra" type="checkbox" checked> Sombra suave</label>
-      <label><input id="optReflexo" type="checkbox" checked> Chão reflexivo</label>
+      <label><input id="optReflexo" type="checkbox"> Chão reflexivo</label>
       <label><input id="optDof" type="checkbox" checked> Profundidade de campo</label>
       <label><input id="optMotionBlur" type="checkbox" checked> Motion blur</label>
       <label><input id="optEspessura" type="checkbox" checked> Espessura do card</label>
@@ -264,6 +282,28 @@
     <label><input id="optFundoComp" type="checkbox"> Fundo da composição (desligado = transparente)</label>
     <label><input id="optVerso" type="checkbox" checked> Verso dos cards (cilindro/hexágono)</label>
   </div>
+</section>
+
+<section class="card" id="bibliotecaCard" data-aba="criar" aria-labelledby="bibliotecaTitulo">
+  <h2 id="bibliotecaTitulo">Biblioteca própria <span class="muted">fundos, reflexos, sombras e estilos</span></h2>
+  <p class="hint">Tudo dentro do instalador, sem baixar nada: fundo transparente é o padrão e reflexo/sombra funcionam sobre a transparência. A prévia mostra o mesmo que o motor cria.</p>
+  <div class="grid2">
+    <label class="fld"><span>Fundo</span><select id="fundoEstilo"></select></label>
+    <label class="fld"><span>Reflexo</span><select id="reflexoEstilo"></select></label>
+  </div>
+  <div class="grid2">
+    <label class="fld"><span>Sombra</span><select id="sombraEstilo"></select></label>
+    <label class="fld"><span>Estilo do card</span><select id="cardEstilo"></select></label>
+  </div>
+  <div class="grid2">
+    <label class="fld"><span>Preset próprio (um clique)</span><select id="presetProprio"></select></label>
+    <label class="fld"><span>&nbsp;</span><button id="btnPresetProprio" class="ghost" type="button">Aplicar preset próprio</button></label>
+  </div>
+  <details id="bibliotecaDetalhes">
+    <summary>Ver a biblioteca (carrega só ao abrir)</summary>
+    <div id="bibliotecaGaleria" class="biblioteca-galeria" aria-label="Miniaturas da biblioteca própria"></div>
+    <p class="hint" id="bibliotecaInfo"></p>
+  </details>
 </section>
 
 <section class="card" id="presetsCard" data-aba="criar" aria-labelledby="presetsTitulo">
@@ -284,6 +324,11 @@
     <textarea id="presetTexto" rows="3" placeholder="O JSON do preset aparece aqui ao exportar; cole um JSON e clique em Importar."></textarea>
   </label>
   <p class="hint" id="presetInfo"></p>
+  <div class="row preset-acoes">
+    <button id="btnMeuEstilo" class="ghost" type="button" disabled title="Aprende das suas criações conferidas, só neste computador">Meu estilo (um clique)</button>
+    <button id="btnEsquecerEstilo" class="ghost" type="button" disabled>Esquecer estilo aprendido</button>
+  </div>
+  <p class="hint" id="meuEstiloInfo">Depois de 3 criações conferidas, o PixelOrbit sugere seu estilo mais usado aqui — só modo, formato e visual, sem mídia nem texto, só neste computador. Aplicar é um clique e não cria nada: confira a prévia e clique em criar.</p>
 </section>
 
 <section class="card" data-aba="cards">
@@ -331,6 +376,8 @@
   </div>
   <div class="row pv-controls">
     <button id="btnPvPlay" class="ghost" type="button" disabled>Pausar</button>
+    <button id="btnPvCancelar" class="ghost" type="button" style="display:none">Cancelar espera</button>
+    <button id="btnPvContinuar" class="ghost" type="button" style="display:none">Continuar preview</button>
     <input id="pvScrub" type="range" min="0" max="15" step="1" value="0" aria-label="Posicao no preview animado" disabled>
     <span id="pvTempo" class="muted"></span>
   </div>
@@ -358,13 +405,46 @@
     <label><input id="optCanalBeta" type="checkbox"> Receber versões beta (teste) — opcional, desligado por padrão</label>
   </div>
   <p class="hint" id="canalInfo"></p>
+  <h3>Diagnóstico completo</h3>
+  <p class="hint">Versões, biblioteca de assets, modo/formato, cards/mídias, última conferência e log — sem nome de comp, clipe ou camada e sem caminhos. Atualiza ao abrir esta aba; copiar continua sendo só copiar.</p>
+  <pre id="diagPreview" class="diag-preview" aria-label="Diagnóstico completo do PixelOrbit"></pre>
+  <h3>Registro de erros</h3>
+  <p class="hint">Guardado só neste computador, por variante: versão, programa, operação, etapa, erro, causa provável e próximo passo — sem dados pessoais, sem nome de comp/clipe/camada, sem caminhos e sem conteúdo do projeto. Nada é enviado automaticamente: só sai daqui se você apertar Copiar ou Exportar e mandar o arquivo/texto no chat.</p>
+  <div class="row">
+    <button id="btnRegistroCopiar" class="ghost" type="button">Copiar diagnóstico</button>
+    <button id="btnExportarErros" class="ghost" type="button">Exportar relatório de erro em arquivo</button>
+    <button id="btnLimparErros" class="ghost" type="button">Limpar registro</button>
+  </div>
+  <p class="hint" id="registroInfo"></p>
+  <h3>Diagnóstico autorizado (opt-in)</h3>
+  <div class="checks">
+    <label><input id="optDiagEnvio" type="checkbox"> Autorizo guardar o dado técnico do erro numa fila local offline para envio futuro (revogável aqui a qualquer hora)</label>
+  </div>
+  <p class="hint" id="diagOptinInfo"></p>
+  <div class="row">
+    <button id="btnDiagEnviar" class="ghost" type="button">Enviar fila de diagnóstico</button>
+    <button id="btnLimparFilaDiag" class="ghost" type="button">Limpar fila offline</button>
+  </div>
+  <h3>Últimas operações</h3>
+  <pre id="historicoInfo" class="diag-preview" aria-label="Histórico das últimas operações">Nenhuma operação registrada ainda.</pre>
+  <h3>Erros recentes</h3>
+  <pre id="errosInfo" class="diag-preview" aria-label="Erros recentes registrados">Nenhum erro registrado.</pre>
   <h3>Novidades</h3>
   <div id="changelog" class="changelog"></div>
+  <h3>Autoteste</h3>
+  <p class="hint">Roda sozinho na primeira abertura desta versão (sem travar o painel) e quando você pedir: biblioteca, cache, fila, presets, recuperação de estado, causa+conserto de todos os erros, armazenamento e conversa com o After Effects.</p>
+  <div class="row">
+    <button id="btnAutoteste" class="ghost" type="button">Rodar autoteste agora</button>
+  </div>
+  <pre id="autotesteInfo" class="diag-preview" aria-label="Resultado do autoteste">Autoteste ainda não rodou nesta sessão.</pre>
   <h3>Ajuda</h3>
   <p class="hint">Primeira vez por aqui, ou quer rever o caminho do primeiro carrossel?</p>
   <div class="row">
     <button id="btnVerTour" class="ghost" type="button">Ver o tour de novo</button>
   </div>
+  <h3>Atalhos de teclado</h3>
+  <ul id="atalhosLista" class="atalhos-lista"></ul>
+  <p class="hint">Digitando em campo de texto, só Ctrl+Enter (criar) e Ctrl+S (salvar preset) valem; o resto não rouba sua tecla.</p>
 </section>
 
 <section class="card" data-aba="correcoes">
@@ -399,7 +479,21 @@
       <button id="btnRemover" class="secondary" type="button" disabled title="Desfaz a criação, sem tocar no resto do projeto">Remover carrossel criado</button>
     </div>
   </details>
-  <button id="btnCriar" class="primary" type="button">Criar carrossel</button>
+  <div id="filaBox" class="fila-box" style="display:none" aria-live="polite">
+    <p id="filaInfo" class="hint"></p>
+    <div class="row">
+      <button id="btnFilaCancelar" class="ghost" type="button">Cancelar aguardando</button>
+    </div>
+  </div>
+  <div id="causaBox" class="causa-box" style="display:none" aria-live="polite">
+    <p id="causaInfo"></p>
+    <div class="row">
+      <button id="btnCausaDiagnostico" class="ghost" type="button">Copiar diagnóstico</button>
+      <button id="btnCausaExportar" class="ghost" type="button">Exportar relatório de erro</button>
+      <button id="btnCausaFechar" class="ghost" type="button">Fechar</button>
+    </div>
+  </div>
+  <button id="btnCriar" class="primary" type="button" title="Criar carrossel (Ctrl+Enter)">Criar carrossel</button>
   <p id="status" class="status" role="status" aria-live="polite">Arraste as mídias na aba Cards, ajuste a prévia e clique em criar. Nada é renderizado sem você mandar.</p>
 </section>
 

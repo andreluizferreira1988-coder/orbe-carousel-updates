@@ -54,6 +54,13 @@ var VARIANTE = detectarVariante();
 // configuravel: preencher aqui (so link/botao, nunca numero) antes de
 // distribuir a variante betatester.
 var LINK_CONTATO = "";
+// Endpoint gratuito do diagnostico opt-in (0.65): CONSTANTE UNICA.
+// Vazia = nada sai (fila local + copiar/exportar de reserva). Para
+// ativar, colar aqui a URL https do relay gratuito que encaminha o
+// JSON para a caixa de leitura dos relatorios (passo a passo fora
+// do pacote: DIAGNOSTICO-ENVIO.md na raiz do projeto). Nenhum
+// endereco pessoal vai dentro do plugin entregue.
+var DIAG_ENDPOINT = "";
 var TRIAL_DIAS = 90;
 // Defesa p/ instalacao antiga atualizada pelo canal: o atualizador das
 // versoes anteriores nao baixava o CSInterface.js, entao o metodo de
@@ -138,6 +145,16 @@ try {
 } catch (eToken) {}
 var PENDING_KEY = "carrossel_pending_update." + VARIANTE;
 var VISUAL_KEY = "orbe_visual_v5." + VARIANTE;
+var ESTILO_KEY = "orbeEstiloAprendido." + VARIANTE;
+var AUTOTESTE_KEY = "orbeAutoteste." + VARIANTE;
+var DIAG_OPTIN_KEY = "orbeDiagOptin." + VARIANTE;
+var DIAG_FILA_KEY = "orbeFilaDiagnostico." + VARIANTE;
+var INSTALACAO_KEY = "orbeInstalacaoId." + VARIANTE;
+var DIAG_ENVIO_KEY = "orbeDiagEnvioEstado." + VARIANTE;
+var diagOptinIdioma = "pt";
+var recuperacaoInfo = "";
+var autotesteResumo = "ainda nao rodou nesta sessao";
+var ultimoDiagnosticoErro = null;
 // (Alpha 0.61) Sem inferencia de "ja usava": sessao/presets salvos nao
 // sao prova de tour visto e nao podem marcar o onboarding como visto.
 function lerStorage(chave, chaveAntiga) {
@@ -256,14 +273,32 @@ function avisarAplicacao(r, origem) {
   status(partes.join(" ") || "Nenhuma mídia válida.", r.invalidas.length && !r.aplicadas ? "erro" : "ok");
   registrar("midias", origem + " aplicadas=" + r.aplicadas + " cards=" + r.totalCards);
 }
+function mostrarCausa(codigo) {
+  var box = $("causaBox"), info = $("causaInfo");
+  if (!box || !info || !DOM) return;
+  ultimoDiagnosticoErro = DOM.diagnosticarErro(codigo);
+  info.textContent = "Causa provavel: " + ultimoDiagnosticoErro.causa +
+    " Conserto: " + ultimoDiagnosticoErro.conserto +
+    " [" + ultimoDiagnosticoErro.codigo + "]";
+  box.style.display = "block";
+}
+function esconderCausa() {
+  var box = $("causaBox");
+  if (box) box.style.display = "none";
+}
 function status(msg, tipo, codigo) {
   if (tipo === "erro") {
     ultimoCodigoErro = codigo || "HOST_ERRO";
+    mostrarCausa(ultimoCodigoErro);
+    if (typeof registrarErro === "function") {
+      registrarErro(ultimoCodigoErro, msg, operacaoAtual, etapaAtual);
+    }
     try { localStorage.setItem(ERRO_KEY,
       new Date().toISOString() + " [" + ultimoCodigoErro + "] " +
       DOM.sanitizarDiagnostico(msg)); } catch (e) {}
     registrar("erro", "[" + ultimoCodigoErro + "] " + String(msg).slice(0, 200));
   }
+  if (tipo === "ok") esconderCausa();
   var el = $("status");
   if (!el) return;
   el.textContent = msg;
@@ -285,10 +320,35 @@ function montarDiagnostico() {
   try { ultimoErro = lerStorage(ERRO_KEY, "orbe_ultimo_erro") || ""; } catch (e) {}
   var logSalvo = [];
   try { logSalvo = JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); } catch (e2) {}
+  var bibDiag = null, invDiag = DOM.inventarioAssets();
+  try { bibDiag = bibliotecaAtual(); } catch (eBib) {}
+  var confDiag = (ultimoResultado && ultimoResultado.conferencia) || null;
+  function valorDiag(id) { var el = $(id); return el ? el.value : "?"; }
   var linhas = [
     "PixelOrbit — Carousel Studio " + CA_DISPLAY + " (" + CA_VERSION + ", variante " + VARIANTE + ")",
     "Programa: " + (h.app || "?") + " " + (h.versao || "?") + " | Idioma: " + (h.idioma || "?"),
     "Sistema: " + ((navigator && (navigator.platform || navigator.userAgent)) || "?"),
+    "Host: so After Effects (AEFT) | Aba atual: " + abaAtual +
+      " | Previa: " + (modoLeve ? "modo leve" : (stage.tocando ? "animando ~30fps so visivel" : "pausada")),
+    "Modo: " + valorDiag("modo") + " | Formato: " + valorDiag("formato") +
+      " | Cards: " + slides.length + " | Midias: " + qtdMidias() +
+      " | Fonte pedida: " + valorDiag("fonte"),
+    "Biblioteca: fundo=" + (bibDiag ? bibDiag.fundo : "?") +
+      " reflexo=" + (bibDiag ? bibDiag.reflexo : "?") +
+      " sombra=" + (bibDiag ? bibDiag.sombra : "?") +
+      " card=" + (bibDiag ? bibDiag.card : "?"),
+    "Assets no pacote: " + invDiag.fundos + " fundos, " + invDiag.reflexos +
+      " reflexos, " + invDiag.sombras + " sombras, " + invDiag.estilosCard +
+      " estilos de card, " + invDiag.fontes + " fontes livres, " +
+      invDiag.icones + " icones, " + invDiag.presets + " presets proprios",
+    "Boot leve: galeria=" + (galeriaMontada ? "montada" : "aguardando visibilidade") +
+      " biblioteca=" + (bibliotecaGaleriaMontada ? "montada" : "fechada") +
+      " changelog=" + (changelogMontado ? "montado" : "aguardando aba"),
+    "Ultima conferencia: " + (confDiag
+      ? confDiag.cards + " cards, " + confDiag.textosConferidos +
+        " textos, fontes=" + (confDiag.fontesAplicadas || []).join("/") +
+        ", semEspelho=" + (confDiag.semEspelho ? "sim" : "nao")
+      : "nenhuma criacao conferida nesta sessao"),
     "Canal de atualizacao: " + DOM.canalAtual(canalBetaAtivo()) +
       " | Modo leve: " + (modoLeve ? "sim" : "nao"),
     "Recursos do host: " + JSON.stringify(hostRecursos || {}),
@@ -296,6 +356,25 @@ function montarDiagnostico() {
     "Atualizacao: estado=" + caEstado + " pendente-reiniciar=" +
       (lerStorage(PENDING_KEY, "carrossel_pending_update") || "-"),
     "Ultimo erro: " + (ultimoErro || "-"),
+    "Causa provavel: " + (ultimoDiagnosticoErro
+      ? ultimoDiagnosticoErro.causa : "-"),
+    "Conserto: " + (ultimoDiagnosticoErro
+      ? ultimoDiagnosticoErro.conserto : "-"),
+    "Autoteste: " + autotesteResumo,
+    "Recuperacao de estado: " + (recuperacaoInfo || "nenhuma nesta sessao"),
+    "Cache previa/resultado: frames=" + JSON.stringify(pvCache.stats()) +
+      " imagens=" + JSON.stringify(stageImgCache.stats()) +
+      " resultado=" + JSON.stringify(resultadoCache.stats()),
+    "Fila de operacoes: " + JSON.stringify(filaResumo()),
+    "Estilo aprendido local: " + estiloResumo(),
+    "Diagnostico autorizado (opt-in): " +
+      (diagOptinAtual() || "sem resposta") +
+      " | fila offline aguardando servidor: " +
+      lerListaStorage(DIAG_FILA_KEY).length +
+      " (endpoint " +
+      (DOM.validarEndpointDiagnostico(DIAG_ENDPOINT).ok
+        ? "configurado" : "nao configurado") +
+      "; tentativas de envio: " + estadoEnvioDiag().tentativas + ")",
     "Log (sem nomes de comp/clipe/camada, sem caminhos):"
   ].concat((ORBE_LOG.length ? ORBE_LOG : logSalvo).slice(-15));
   return DOM.sanitizarDiagnostico(linhas.join("\n"));
@@ -315,14 +394,761 @@ function copiarViaTextarea(texto) {
   try { document.execCommand("copy"); } catch (e) {}
   document.body.removeChild(area);
 }
+// ---------- 0.65: registro de erros, fila, cache, estilo, autoteste ----------
+// Nada aqui envia dado: registro fica no localStorage da variante e
+// so sai com clique em Copiar/Exportar (a pessoa manda no chat).
+var ERROS_KEY = "orbeRegistroErros." + VARIANTE;
+var HISTORICO_KEY = "orbeHistoricoOps." + VARIANTE;
+var operacaoAtual = "-";
+var etapaAtual = "-";
+var ultimoErroRegistrado = { chave: "", quando: 0 };
+function lerListaStorage(chave) {
+  var bruto = null;
+  try { bruto = localStorage.getItem(chave); } catch (e) {}
+  if (!bruto) return [];
+  try {
+    var lista = JSON.parse(bruto);
+    if (Array.isArray(lista)) return lista;
+    throw new Error("nao e lista");
+  } catch (e2) {
+    guardarCorrompido(chave, bruto);
+    recuperacaoInfo = "registro corrompido guardado em copia e recomecado";
+    registrar("recuperacao", recuperacaoInfo);
+    return [];
+  }
+}
+function gravarListaStorage(chave, lista, teto) {
+  try {
+    localStorage.setItem(chave, JSON.stringify(lista.slice(-teto)));
+  } catch (e) {}
+}
+function lerRegistroErros() { return lerListaStorage(ERROS_KEY); }
+function lerHistorico() { return lerListaStorage(HISTORICO_KEY); }
+function registrarErro(codigo, mensagem, operacao, etapa) {
+  var chave = codigo + "|" + String(mensagem || "").slice(0, 120);
+  var agora = Date.now();
+  if (ultimoErroRegistrado.chave === chave &&
+      agora - ultimoErroRegistrado.quando < 2000) return;
+  ultimoErroRegistrado = { chave: chave, quando: agora };
+  var h = hostInfo();
+  var entrada = DOM.entradaErro({
+    quando: new Date().toISOString(), versao: CA_VERSION,
+    variante: VARIANTE,
+    host: (h.app || "?") + " " + (h.versao || "?") + " " + (h.idioma || "?"),
+    operacao: operacao || operacaoAtual, etapa: etapa || etapaAtual,
+    codigo: codigo || "HOST_ERRO", mensagem: mensagem || ""
+  });
+  var lista = lerRegistroErros();
+  lista.push(entrada);
+  gravarListaStorage(ERROS_KEY, lista, 30);
+  // Fila de envio futuro: so com autorizacao (opt-in). Sem ela, o
+  // erro fica so no registro local p/ a pessoa copiar/exportar.
+  if (DOM.deveEnfileirarDiagnostico(diagOptinAtual())) {
+    var filaDiag = lerListaStorage(DIAG_FILA_KEY);
+    filaDiag.push(DOM.entradaFilaDiagnostico(entrada));
+    gravarListaStorage(DIAG_FILA_KEY, filaDiag, 20);
+    agendarEnvioDiagnostico(1000);
+  }
+  atualizarRegistroUI();
+  atualizarDiagOptinUI();
+}
+function registrarOperacao(operacao, ok, codigo, duracaoMs) {
+  var lista = lerHistorico();
+  lista.push({ quando: new Date().toISOString(),
+               operacao: String(operacao || "-").slice(0, 60),
+               ok: !!ok, codigo: ok ? "" : String(codigo || "HOST_ERRO"),
+               duracaoMs: duracaoMs >= 0 ? Math.round(duracaoMs) : -1 });
+  gravarListaStorage(HISTORICO_KEY, lista, 20);
+  atualizarRegistroUI();
+}
+function atualizarRegistroUI() {
+  var hist = lerHistorico(), erros = lerRegistroErros();
+  var elH = $("historicoInfo"), elE = $("errosInfo"), elI = $("registroInfo");
+  if (elH) {
+    elH.textContent = hist.length ? hist.slice(-10).map(function (op) {
+      return op.quando + " | " + op.operacao + " | " +
+        (op.ok ? "sucesso" : "falha [" + op.codigo + "]") +
+        (op.duracaoMs >= 0 ? " | " + Math.round(op.duracaoMs / 100) / 10 + "s" : "");
+    }).join("\n") : "Nenhuma operação registrada ainda.";
+  }
+  if (elE) {
+    elE.textContent = erros.length ? erros.slice(-5).map(function (e) {
+      return e.quando + " [" + e.codigo + "] " + e.operacao +
+        " / " + e.etapa + "\n  Erro: " + e.mensagem +
+        "\n  Causa provável: " + e.causa +
+        "\n  Próximo passo: " + e.conserto;
+    }).join("\n") : "Nenhum erro registrado.";
+  }
+  if (elI) {
+    elI.textContent = erros.length + " erro(s) e " + hist.length +
+      " operação(ões) guardados só neste computador (máx. 30 erros / 20 operações).";
+  }
+}
+function relatorioErrosTexto() {
+  var h = hostInfo();
+  return DOM.montarRelatorioErro({
+    versao: CA_DISPLAY + " (" + CA_VERSION + ")", variante: VARIANTE,
+    host: (h.app || "?") + " " + (h.versao || "?") + " " + (h.idioma || "?"),
+    quando: new Date().toISOString()
+  }, lerRegistroErros(), lerHistorico(), montarDiagnostico());
+}
+function exportarRelatorioErros() {
+  // So com clique: grava .txt onde a pessoa escolher (dialogo do CEP)
+  // ou na pasta Downloads; sem Node, copia o texto. Nada automatico.
+  var texto = relatorioErrosTexto();
+  var nome = "PixelOrbit-relatorio-erro-" +
+    new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + ".txt";
+  var fs = pvFs();
+  function gravado(onde) {
+    registrar("exportar-erros", nome);
+    status("Relatório de erro exportado: " + onde +
+           ". Mande esse arquivo no chat para a gente corrigir.", "ok");
+  }
+  try {
+    if (fs && typeof fs.writeFileSync === "function" &&
+        typeof window !== "undefined" && window.cep && window.cep.fs &&
+        typeof window.cep.fs.showSaveDialogEx === "function") {
+      var escolha = window.cep.fs.showSaveDialogEx(
+        "Exportar relatório de erro do PixelOrbit", "", ["txt"], nome);
+      var caminho = escolha && (escolha.data || escolha);
+      if (!caminho) {
+        status("Exportação cancelada. Nada foi gravado nem enviado.", "ok");
+        return;
+      }
+      fs.writeFileSync(String(caminho), texto, "utf8");
+      gravado(nome);
+      return;
+    }
+    var os = nodeRequire("os"), path = nodeRequire("path");
+    if (fs && os && path && typeof fs.writeFileSync === "function") {
+      var pasta = path.join(os.homedir(), "Downloads");
+      var destino = pasta;
+      try {
+        if (!(fs.existsSync && fs.existsSync(pasta))) destino = os.homedir();
+      } catch (ePasta) { destino = os.homedir(); }
+      fs.writeFileSync(path.join(destino, nome), texto, "utf8");
+      gravado((destino === pasta ? "Downloads/" : "pasta do usuário/") + nome);
+      return;
+    }
+  } catch (eExport) {
+    registrarErro("HOST_ERRO", "Exportar relatorio falhou: " +
+                  String(eExport && eExport.message || eExport),
+                  "Exportar relatório de erro", "gravar arquivo");
+  }
+  copiarViaTextarea(texto);
+  status("Não consegui gravar o arquivo aqui; copiei o relatório. " +
+         "Cole no chat para a gente corrigir.", "ok");
+}
+function limparRegistroErros() {
+  try {
+    localStorage.removeItem(ERROS_KEY);
+    localStorage.removeItem(HISTORICO_KEY);
+  } catch (e) {}
+  atualizarRegistroUI();
+  status("Registro de erros e histórico limpos neste computador.", "ok");
+}
+
+
+// Opt-in de diagnostico (0.65): primeira abertura pergunta PT/EN sem
+// travar uso; revogavel em Atualizacoes. Sem servidor nosso ainda:
+// fila local offline, envio preparado e honesto (nunca finge enviou).
+function diagOptinAtual() {
+  try {
+    var v = localStorage.getItem(DIAG_OPTIN_KEY);
+    return DOM.diagOptinValido(v) ? v : "";
+  } catch (e) { return ""; }
+}
+function definirDiagOptin(valor, origem) {
+  try { localStorage.setItem(DIAG_OPTIN_KEY, valor); } catch (e) {}
+  registrar("diag-optin", valor + " (" + (origem || "painel") + ")");
+  var box = $("diagOptinBox");
+  if (box) box.style.display = "none";
+  atualizarDiagOptinUI();
+  if (valor === "sim") agendarEnvioDiagnostico(1000);
+  else if (diagEnvioTimer) {
+    clearTimeout(diagEnvioTimer); diagEnvioTimer = null;
+  }
+  status(valor === "sim"
+    ? "Diagnóstico técnico autorizado: erros futuros entram na fila " +
+      "local offline. Nesta versão o endpoint não está configurado, " +
+      "então nada é enviado; quando for ativado, sai só o dado " +
+      "técnico. Copie/exporte quando quiser. Revogável em Atualizações."
+    : "Diagnóstico não autorizado. Nada muda no uso; o registro local " +
+      "continua só para você copiar/exportar se quiser.", "ok");
+}
+function renderDiagOptin() {
+  var textos = DOM.DIAG_OPTIN_TEXTOS[diagOptinIdioma] ||
+               DOM.DIAG_OPTIN_TEXTOS.pt;
+  var titulo = $("diagOptinTitulo"), texto = $("diagOptinTexto"),
+      rev = $("diagOptinRevogavel");
+  if (titulo) titulo.textContent = textos.titulo;
+  if (texto) texto.textContent = textos.texto;
+  if (rev) rev.textContent = textos.revogavel;
+  var aceitar = $("btnDiagAceitar"), recusar = $("btnDiagRecusar"),
+      idioma = $("btnDiagIdioma");
+  if (aceitar) aceitar.textContent = textos.aceitar;
+  if (recusar) recusar.textContent = textos.recusar;
+  if (idioma) idioma.textContent = textos.idioma;
+}
+function mostrarDiagOptinPrimeiraAbertura() {
+  if (diagOptinAtual()) { atualizarDiagOptinUI(); return false; }
+  diagOptinIdioma = tourIdiomaInicial();
+  renderDiagOptin();
+  var box = $("diagOptinBox");
+  if (box) box.style.display = "block";
+  atualizarDiagOptinUI();
+  return true;
+}
+function atualizarDiagOptinUI() {
+  var optin = diagOptinAtual();
+  var chk = $("optDiagEnvio"), info = $("diagOptinInfo");
+  if (chk) chk.checked = optin === "sim";
+  var filaDiag = lerListaStorage(DIAG_FILA_KEY);
+  if (info) {
+    info.textContent = !optin
+      ? "Você ainda não respondeu à autorização. Recusar não trava " +
+        "nenhuma função; sem autorização, nenhum erro entra na fila de envio."
+      : optin === "sim"
+        ? "Autorizado e revogável aqui. Fila offline local: " +
+          filaDiag.length + " erro(s) aguardando envio (endpoint " +
+          "ainda não configurado nesta versão; nada foi enviado). " +
+          "Só dado técnico: " +
+          "plugin, versão, programa, operação, etapa e erro."
+        : "Não autorizado. Nenhum erro entra na fila de envio; o " +
+          "registro local segue só para você copiar/exportar. " +
+          "Fila offline atual: " + filaDiag.length + " item(ns) de antes.";
+  }
+  var btnEnviar = $("btnDiagEnviar");
+  if (btnEnviar) btnEnviar.disabled = false;
+}
+var diagEnvioTimer = null, diagEnviando = false;
+function estadoEnvioDiag() {
+  try {
+    var e = JSON.parse(localStorage.getItem(DIAG_ENVIO_KEY) || "null");
+    if (e && typeof e === "object")
+      return { tentativas: Number(e.tentativas) || 0,
+               proximaEm: Number(e.proximaEm) || 0,
+               ultimoErro: String(e.ultimoErro || "") };
+  } catch (e2) {}
+  return { tentativas: 0, proximaEm: 0, ultimoErro: "" };
+}
+function gravarEstadoEnvioDiag(e) {
+  try { localStorage.setItem(DIAG_ENVIO_KEY, JSON.stringify(e)); }
+  catch (e2) {}
+}
+function idInstalacaoAnonimo() {
+  var id = "";
+  try { id = localStorage.getItem(INSTALACAO_KEY) || ""; } catch (e) {}
+  if (!/^[a-z0-9-]{16,64}$/i.test(id)) {
+    id = "anon-" + Date.now().toString(36) + "-" +
+      Math.random().toString(36).slice(2, 10) +
+      Math.random().toString(36).slice(2, 10);
+    try { localStorage.setItem(INSTALACAO_KEY, id); } catch (e2) {}
+  }
+  return id;
+}
+function agendarEnvioDiagnostico(atrasoMs) {
+  if (!DOM.validarEndpointDiagnostico(DIAG_ENDPOINT).ok) return;
+  if (!DOM.deveEnfileirarDiagnostico(diagOptinAtual())) return;
+  if (!lerListaStorage(DIAG_FILA_KEY).length) return;
+  if (diagEnvioTimer) clearTimeout(diagEnvioTimer);
+  var espera = Math.max(atrasoMs || 0,
+                        estadoEnvioDiag().proximaEm - Date.now(), 0);
+  diagEnvioTimer = setTimeout(function () {
+    diagEnvioTimer = null; enviarFilaDiagnostico(true);
+  }, Math.min(espera, 15 * 60 * 1000));
+}
+// Envio opt-in: so com autorizacao vigente E endpoint configurado.
+// Sem endpoint, diz a verdade e nao marca nada como enviado.
+// Falha mantem a fila e agenda retry com espera crescente.
+function enviarFilaDiagnostico(automatico) {
+  var filaDiag = lerListaStorage(DIAG_FILA_KEY);
+  if (diagOptinAtual() !== "sim") {
+    if (!automatico)
+      status("Envio de diagnóstico não autorizado. Autorize acima ou " +
+             "copie/exporte o relatório e mande no chat.", "erro",
+             "CONTATO_NAO_CONFIGURADO");
+    return;
+  }
+  if (!filaDiag.length) {
+    if (!automatico)
+      status("Fila de diagnóstico vazia: nenhum erro aguardando. " +
+             "Nada para enviar.", "ok");
+    return;
+  }
+  var destino = DOM.validarEndpointDiagnostico(DIAG_ENDPOINT);
+  if (!destino.ok) {
+    if (!automatico) {
+      registrar("diag-envio-preparado",
+                filaDiag.length + " aguardando endpoint");
+      status("Preparado: " + filaDiag.length + " erro(s) na fila " +
+             "offline local. O endpoint ainda não está configurado " +
+             "nesta versão, então nada foi enviado. Exporte o " +
+             "relatório e mande o arquivo no chat; quando o endpoint " +
+             "for ativado, a fila sai sozinha.", "ok");
+    }
+    return;
+  }
+  if (diagEnviando) return;
+  diagEnviando = true;
+  var h = hostInfo();
+  var payload = DOM.montarPayloadDiagnostico(filaDiag, {
+    versao: CA_VERSION, variante: VARIANTE,
+    host: (h.app || "?") + " " + (h.versao || "?"),
+    instalacaoId: idInstalacaoAnonimo(),
+    quando: new Date().toISOString() });
+  var ctrl = (typeof AbortController !== "undefined")
+    ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000)
+                   : null;
+  fetch(destino.url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: ctrl ? ctrl.signal : undefined
+  }).then(function (r) {
+    if (timer) clearTimeout(timer);
+    diagEnviando = false;
+    if (!r || !r.ok) throw new Error("HTTP " + (r ? r.status : "?"));
+    // So remove o que foi nesta leva; erro novo durante o envio fica.
+    var resto = lerListaStorage(DIAG_FILA_KEY).slice(filaDiag.length);
+    gravarListaStorage(DIAG_FILA_KEY, resto, 20);
+    gravarEstadoEnvioDiag({ tentativas: 0, proximaEm: 0, ultimoErro: "" });
+    atualizarDiagOptinUI();
+    registrar("diag-envio", filaDiag.length + " erro(s) tecnico(s)");
+    if (!automatico)
+      status("Diagnóstico técnico enviado (" + filaDiag.length +
+             " erro(s), sem conteúdo do projeto). Obrigado!", "ok");
+    if (resto.length) agendarEnvioDiagnostico(1000);
+  }).catch(function (e) {
+    if (timer) clearTimeout(timer);
+    diagEnviando = false;
+    var estado = estadoEnvioDiag();
+    estado.tentativas += 1;
+    estado.ultimoErro = DOM.sanitizarTexto(e && e.message ? e.message : e);
+    estado.proximaEm = Date.now() +
+      DOM.esperaRetryDiagnostico(estado.tentativas);
+    gravarEstadoEnvioDiag(estado);
+    if (!automatico)
+      status("Não consegui enviar agora (" + estado.ultimoErro +
+             "). A fila ficou guardada e tento de novo sozinho; " +
+             "copiar/exportar continua valendo.", "erro");
+    agendarEnvioDiagnostico(0);
+  });
+}
+function limparFilaDiagnostico() {
+  try { localStorage.removeItem(DIAG_FILA_KEY); } catch (e) {}
+  atualizarDiagOptinUI();
+  status("Fila offline de diagnóstico limpa neste computador.", "ok");
+}
+
+// Fila de operacoes: serializa o que vai ao AE (thread principal do
+// host; integrations: uma por vez, timeout sem reenvio automatico).
+// Cancelar so quem aguarda; executando mostra tempo real decorrido.
+var filaOperacoes = DOM.criarFilaOperacoes();
+var filaExecutores = {};
+var filaInicioExec = 0;
+var filaTimer = null;
+function filaResumo() {
+  var e = filaOperacoes.estado();
+  return { executando: e.executando ? e.executando.rotulo : null,
+           aguardando: e.aguardando.map(function (x) { return x.rotulo; }),
+           feitas: e.feitas, canceladas: e.canceladas };
+}
+function atualizarFilaUI() {
+  var box = $("filaBox"), info = $("filaInfo"), btn = $("btnFilaCancelar");
+  if (!box || !info) return;
+  var e = filaOperacoes.estado();
+  if (!e.executando && !e.aguardando.length) {
+    box.style.display = "none";
+    return;
+  }
+  box.style.display = "block";
+  var partes = [];
+  if (e.executando) {
+    var seg = Math.max(0, Math.round((Date.now() - filaInicioExec) / 1000));
+    partes.push("Executando: " + e.executando.rotulo + " há " + seg +
+      "s (o After Effects não aceita cancelar no meio; o tempo é real, sem % inventada)");
+  }
+  if (e.aguardando.length) {
+    partes.push("Aguardando na fila: " + e.aguardando.map(function (x) {
+      return x.rotulo; }).join(", "));
+  }
+  partes.push("Feitas nesta sessão: " + e.feitas +
+              (e.canceladas ? " · canceladas antes de começar: " + e.canceladas : ""));
+  info.textContent = partes.join(" · ");
+  if (btn) {
+    btn.disabled = !e.aguardando.length;
+    btn.textContent = e.aguardando.length
+      ? "Cancelar aguardando (" + e.aguardando.length + ")"
+      : "Cancelar aguardando";
+  }
+}
+function tentarProximaFila() {
+  var item = filaOperacoes.proxima();
+  atualizarFilaUI();
+  if (!item) return;
+  operacaoAtual = item.rotulo;
+  filaInicioExec = Date.now();
+  if (filaTimer) clearInterval(filaTimer);
+  filaTimer = setInterval(atualizarFilaUI, 1000);
+  atualizarFilaUI();
+  var concluir = function (resultado) {
+    if (filaTimer) { clearInterval(filaTimer); filaTimer = null; }
+    var duracao = Date.now() - filaInicioExec;
+    filaOperacoes.concluir(item.id);
+    delete filaExecutores[item.id];
+    if (resultado) {
+      registrarOperacao(item.rotulo, resultado.ok, resultado.code, duracao);
+    }
+    operacaoAtual = "-";
+    atualizarFilaUI();
+    tentarProximaFila();
+  };
+  try {
+    filaExecutores[item.id](concluir);
+  } catch (eExec) {
+    registrarErro("HOST_ERRO", String(eExec && eExec.message || eExec),
+                  item.rotulo, "fila");
+    status(DOM.mensagemErro("HOST_ERRO"), "erro", "HOST_ERRO");
+    concluir({ ok: false, code: "HOST_ERRO" });
+  }
+}
+function enfileirarOperacao(rotulo, executar) {
+  var item = filaOperacoes.enfileirar(rotulo);
+  filaExecutores[item.id] = executar;
+  var e = filaOperacoes.estado();
+  if (e.executando) {
+    status(rotulo + " entrou na fila (" + e.aguardando.length +
+           " aguardando). Dá para cancelar enquanto aguarda.");
+  }
+  atualizarFilaUI();
+  tentarProximaFila();
+  return item;
+}
+function cancelarAguardando() {
+  var e = filaOperacoes.estado();
+  var canceladas = 0;
+  e.aguardando.forEach(function (item) {
+    if (filaOperacoes.cancelar(item.id)) {
+      delete filaExecutores[item.id];
+      canceladas++;
+      registrarOperacao(item.rotulo, false, "OPERACAO_CANCELADA", -1);
+    }
+  });
+  atualizarFilaUI();
+  if (canceladas) {
+    status(canceladas + " operação(ões) cancelada(s) antes de começar. " +
+           "Nada foi alterado no projeto.", "ok");
+    registrar("fila", "canceladas=" + canceladas);
+  }
+}
+
+// Cache de resultado: mesma configuracao reconfere no AE antes do
+// Pronto (comp pode ter sido apagada); cache so acelera a volta p/
+// Finalizar/preview e nomeia que e a mesma configuracao.
+var resultadoCache = DOM.criarCache(4);
+
+// Estilo aprendido local (so escolhas enumeradas; ver domain.js)
+function lerEstiloAprendido() {
+  try {
+    var bruto = localStorage.getItem(ESTILO_KEY);
+    if (!bruto) return null;
+    var h = JSON.parse(bruto);
+    return (h && h.contagens) ? h : null;
+  } catch (e) {
+    guardarCorrompido(ESTILO_KEY,
+      (function () { try { return localStorage.getItem(ESTILO_KEY); }
+                     catch (e2) { return ""; } })());
+    return null;
+  }
+}
+function estiloResumo() {
+  var sug = DOM.sugerirEstilo(lerEstiloAprendido());
+  if (!sug) {
+    var h = lerEstiloAprendido();
+    return "aprendendo (" + ((h && h.total) || 0) + "/3 criacoes conferidas)";
+  }
+  return sug.modo + " " + sug.formato + " " + sug.estilo +
+    " fundo=" + sug.fundo + " card=" + sug.card +
+    " (" + sug.total + " criacoes, so neste computador)";
+}
+function atualizarMeuEstilo() {
+  var btn = $("btnMeuEstilo"), btnEsq = $("btnEsquecerEstilo"),
+      info = $("meuEstiloInfo");
+  var h = lerEstiloAprendido();
+  var sug = DOM.sugerirEstilo(h);
+  if (btn) btn.disabled = !sug;
+  if (btnEsq) btnEsq.disabled = !h;
+  if (info && sug) {
+    info.textContent = "Seu estilo mais usado (" + sug.total +
+      " criações conferidas): " + sug.modo + " · " + sug.formato +
+      " · " + sug.estilo + " · fundo " + sug.fundo + " · card " +
+      sug.card + ". Um clique aplica sem criar nada e sem mexer nas " +
+      "suas mídias/textos; confira a prévia e clique em criar.";
+  } else if (info && h && h.total) {
+    info.textContent = "Aprendendo seu estilo: " + h.total +
+      "/3 criações conferidas. Só modo, formato e visual, sem mídia " +
+      "nem texto, só neste computador.";
+  }
+}
+function registrarEstilo(cfg) {
+  try {
+    var h = DOM.aprenderEstilo(lerEstiloAprendido(), cfg);
+    localStorage.setItem(ESTILO_KEY, JSON.stringify(h));
+  } catch (e) {}
+  atualizarMeuEstilo();
+}
+function aplicarMeuEstilo() {
+  var sug = DOM.sugerirEstilo(lerEstiloAprendido());
+  if (!sug) {
+    status("Ainda aprendendo: crie 3 carrosséis conferidos e o botão libera.",
+           "erro", "SEM_CARDS");
+    return;
+  }
+  setValor("modo", sug.modo);
+  var fmt = $("formato");
+  if (fmt) {
+    var existe = false;
+    Array.prototype.forEach.call(fmt.options || [], function (o) {
+      if (o.value === sug.formato) existe = true;
+    });
+    if (existe) fmt.value = sug.formato;
+  }
+  if (ESTILOS[sug.estilo]) { setValor("estilo", sug.estilo); aplicarEstilo(); }
+  setValor("animacao", sug.animacao);
+  setValor("fonte", sug.fonte);
+  aplicarBiblioteca({ fundo: sug.fundo, reflexo: sug.reflexo,
+                      sombra: sug.sombra, card: sug.card });
+  carregarFontePrevia(sug.fonte);
+  sincronizarGaleria();
+  renderPreview(); salvar(); desenharStageEstatico();
+  status("Meu estilo aplicado em um clique. Confira a prévia e clique em criar.", "ok");
+  registrar("meu-estilo", sug.modo + " " + sug.formato);
+}
+function esquecerEstilo() {
+  try { localStorage.removeItem(ESTILO_KEY); } catch (e) {}
+  atualizarMeuEstilo();
+  var info = $("meuEstiloInfo");
+  if (info) info.textContent = "Estilo aprendido apagado deste computador. " +
+    "Depois de 3 criações conferidas, o PixelOrbit sugere seu estilo " +
+    "mais usado aqui — só modo, formato e visual, sem mídia nem texto.";
+  status("Estilo aprendido esquecido.", "ok");
+}
+
+// Autoteste: dominio + armazenamento + assets do atualizador +
+// variante. Host entra pelo ping (sem operacao pesada no AE).
+function rodarAutoteste(motivo) {
+  var resultado = DOM.autotesteDominio();
+  var checks = resultado.checks.slice();
+  var storageOk = false;
+  try {
+    var chaveTeste = AUTOTESTE_KEY + ".probe";
+    localStorage.setItem(chaveTeste, "1");
+    storageOk = localStorage.getItem(chaveTeste) === "1";
+    localStorage.removeItem(chaveTeste);
+  } catch (eS) {}
+  checks.push({ id: "armazenamento", ok: storageOk, detalhe: VARIANTE });
+  checks.push({ id: "assets-atualizador",
+                ok: CA_ARQUIVOS.length >= 48,
+                detalhe: CA_ARQUIVOS.length + " arquivos" });
+  checks.push({ id: "variante", ok: DOM.varianteValida(VARIANTE),
+                detalhe: VARIANTE });
+  checks.push({ id: "registro-erros",
+                ok: Array.isArray(lerRegistroErros()) &&
+                    Array.isArray(lerHistorico()),
+                detalhe: lerRegistroErros().length + " erros, " +
+                         lerHistorico().length + " operacoes" });
+  var falhas = checks.filter(function (c) { return !c.ok; });
+  var ok = falhas.length === 0;
+  autotesteResumo = (ok ? "passou" : "FALHOU em " +
+    falhas.map(function (c) { return c.id; }).join(",")) +
+    " (" + checks.length + " checagens, " + (motivo || "manual") + ")";
+  try {
+    localStorage.setItem(AUTOTESTE_KEY,
+      CA_VERSION + "|" + (ok ? "ok" : "falhou") + "|" +
+      new Date().toISOString());
+  } catch (eG) {}
+  var el = $("autotesteInfo");
+  if (el) {
+    el.textContent = checks.map(function (c) {
+      return (c.ok ? "OK  " : "FALHOU  ") + c.id +
+        (c.detalhe ? " — " + c.detalhe : "");
+    }).join("\n") + "\n" + autotesteResumo;
+  }
+  registrar("autoteste", autotesteResumo);
+  if (!ok) {
+    registrarErro("AUTOTESTE_FALHOU",
+                  "Checagens que falharam: " +
+                  falhas.map(function (c) { return c.id; }).join(", "),
+                  "Autoteste", motivo || "manual");
+    status(DOM.mensagemErro("AUTOTESTE_FALHOU"), "erro", "AUTOTESTE_FALHOU");
+  } else if (motivo === "manual") {
+    status("Autoteste passou (" + checks.length + " checagens).", "ok");
+  }
+  return ok;
+}
+function autotestePrimeiraAbertura() {
+  var salvo = "";
+  try { salvo = localStorage.getItem(AUTOTESTE_KEY) || ""; } catch (e) {}
+  if (salvo.indexOf(CA_VERSION + "|") === 0) {
+    autotesteResumo = "ja rodou nesta versao (" + salvo.split("|")[1] + ")";
+    var el = $("autotesteInfo");
+    if (el && el.textContent.indexOf("ainda não rodou") >= 0) {
+      el.textContent = "Autoteste já rodou na primeira abertura desta " +
+        "versão: " + salvo.split("|")[1] + ". Rode de novo quando quiser.";
+    }
+    return;
+  }
+  agendarOcioso(function () { rodarAutoteste("primeira-abertura"); }, 900);
+}
+
+// Atalhos: resolver puro no dominio; aqui so executa a acao.
+function montarAtalhos() {
+  var lista = $("atalhosLista");
+  if (!lista) return;
+  lista.innerHTML = DOM.ATALHOS.map(function (a) {
+    return "<li><b>" + esc(a.teclas) + "</b> — " + esc(a.rotulo) + "</li>";
+  }).join("");
+}
+function ligarAtalhos() {
+  montarAtalhos();
+  document.addEventListener("keydown", function (ev) {
+    if (tour.ativo) return; // tour tem Esc/setas proprios
+    var alvo = ev.target;
+    var digitando = !!(alvo && (alvo.tagName === "INPUT" ||
+      alvo.tagName === "TEXTAREA" || alvo.tagName === "SELECT" ||
+      alvo.isContentEditable));
+    var acao = DOM.resolverAtalho(ev, digitando);
+    if (!acao) return;
+    ev.preventDefault();
+    if (acao.acao === "criar") { var b = $("btnCriar"); if (b && !b.disabled) b.click(); }
+    else if (acao.acao === "criar-texto") {
+      var bt = $("btnCriarTexto"); if (bt && !bt.disabled) bt.click();
+    } else if (acao.acao === "aba") mostrarAba(acao.aba);
+    else if (acao.acao === "salvar-preset") salvarPreset();
+    else if (acao.acao === "diagnostico") copiarDiagnostico();
+    else if (acao.acao === "preview") gerarPreview(false);
+    else if (acao.acao === "play-pause") {
+      var bp = $("btnStagePlay"); if (bp) bp.click();
+    }
+  });
+}
+
+// Biblioteca propria (0.64): selects sao a UI, DOM.normalizarBiblioteca
+// e a regra. Fundo transparente padrao; checkbox legado espelha a regra.
+function bibliotecaAtual() {
+  function valor(id) { var el = $(id); return el ? el.value : ""; }
+  return DOM.normalizarBiblioteca({
+    fundo: valor("fundoEstilo"), reflexo: valor("reflexoEstilo"),
+    sombra: valor("sombraEstilo"), card: valor("cardEstilo") || valor("material")
+  }, { fundoComp: !!($("optFundoComp") && $("optFundoComp").checked),
+       reflexo: !!($("optReflexo") && $("optReflexo").checked),
+       sombra: !($("optSombra") && !$("optSombra").checked),
+       material: valor("material") });
+}
+function aplicarBiblioteca(bruto, legado) {
+  var b = DOM.normalizarBiblioteca(bruto, legado);
+  setValor("fundoEstilo", b.fundo); setValor("reflexoEstilo", b.reflexo);
+  setValor("sombraEstilo", b.sombra); setValor("cardEstilo", b.card);
+  setValor("material", b.card);
+  setCheck("optFundoComp", b.fundoComp);
+  setCheck("optReflexo", b.temReflexo);
+  setCheck("optSombra", b.temSombra);
+  return b;
+}
+function preencherSelectBiblioteca(id, lista) {
+  var sel = $(id); if (!sel) return;
+  sel.innerHTML = "";
+  lista.forEach(function (item) {
+    var o = document.createElement("option");
+    o.value = item.id; o.textContent = item.nome; sel.appendChild(o);
+  });
+}
+var bibliotecaGaleriaMontada = false;
+// No painel real o asset e relativo ao pacote; no preview de 1 HTML o
+// gerador injeta window.__ORBE_ASSETS__ (data URI) e nada mais muda.
+function assetUrl(rel) {
+  try {
+    if (typeof window !== "undefined" && window.__ORBE_ASSETS__ &&
+        window.__ORBE_ASSETS__[rel]) return window.__ORBE_ASSETS__[rel];
+  } catch (e) {}
+  return rel;
+}
+// Galeria da biblioteca so monta (e so baixa as miniaturas SVG locais)
+// quando o usuario abre o details: boot nao paga esse custo.
+function montarBibliotecaGaleria() {
+  if (bibliotecaGaleriaMontada) return;
+  bibliotecaGaleriaMontada = true;
+  var gal = $("bibliotecaGaleria"); if (!gal) return;
+  var grupos = [["fundos", "Fundo"], ["reflexos", "Reflexo"],
+                ["sombras", "Sombra"], ["estilosCard", "Card"]];
+  var html = "";
+  grupos.forEach(function (g) {
+    var pasta = g[0] === "estilosCard" ? "estilos-card" : g[0];
+    DOM.BIBLIOTECA[g[0]].forEach(function (item) {
+      html += '<figure><img loading="lazy" alt="" src="' +
+        assetUrl("assets/" + pasta + "/" + item.id + ".svg") +
+        '"><figcaption>' + g[1] + ": " +
+        esc(item.nome) + "</figcaption></figure>";
+    });
+  });
+  gal.innerHTML = html;
+  var inv = DOM.inventarioAssets();
+  var info = $("bibliotecaInfo");
+  if (info) info.textContent = inv.fundos + " fundos · " + inv.reflexos +
+    " reflexos · " + inv.sombras + " sombras · " + inv.estilosCard +
+    " estilos de card · " + inv.fontes + " fontes livres embutidas · " +
+    inv.icones + " ícones próprios · " + inv.presets +
+    " presets próprios. Assets próprios/livres, licença registrada no pacote.";
+}
+function aplicarPresetProprio() {
+  var sel = $("presetProprio");
+  var preset = null;
+  DOM.BIBLIOTECA.presets.forEach(function (pr) {
+    if (sel && pr.id === sel.value) preset = pr;
+  });
+  if (!preset) return;
+  if (ESTILOS[preset.estilo]) { setValor("estilo", preset.estilo); aplicarEstilo(); }
+  setValor("fonte", preset.fonte);
+  aplicarBiblioteca(preset.biblioteca);
+  carregarFontePrevia(preset.fonte);
+  renderPreview(); salvar(); desenharStageEstatico();
+  status("Preset próprio \"" + preset.nome + "\" aplicado. Confira na prévia e clique em criar.", "ok");
+  registrar("preset-proprio", preset.id);
+}
+// Fonte embutida so carrega p/ previa quando escolhida (lazy de verdade).
+function carregarFontePrevia(fonte) {
+  var meta = null;
+  DOM.BIBLIOTECA.fontes.forEach(function (f) { if (f.id === fonte) meta = f; });
+  if (!meta || !document.fonts || !document.fonts.load) return;
+  try {
+    document.fonts.load('700 40px "' + meta.familiaPrevia + '"')
+      .then(function () { desenharStageEstatico(); }, function () {});
+  } catch (e) {}
+}
+function familiaPrevia(fonte) {
+  var familia = "Arial";
+  DOM.BIBLIOTECA.fontes.forEach(function (f) {
+    if (f.id === fonte) familia = '"' + f.familiaPrevia + '"';
+  });
+  return familia;
+}
 function aplicarEstilo() {
   var e = ESTILOS[$("estilo").value];
   if (!e) return;
   $("corFundo").value = e.fundo; $("corTexto").value = e.texto; $("corDestaque").value = e.destaque;
   renderPreview(); salvar();
 }
+var renderPreviewAssinatura = "";
 function renderPreview() {
   var f = $("corFundo").value, t = $("corTexto").value, d = $("corDestaque").value;
+  var assinatura = f + "|" + t + "|" + d + "|" + slides.map(function (s) {
+    return s.kicker + "~" + s.headline + "~" + s.tag + "~" +
+      (s.imagem ? "1" : "0");
+  }).join("|");
+  if (assinatura === renderPreviewAssinatura) return;
+  renderPreviewAssinatura = assinatura;
   $("qtdSlides").textContent = "(" + slides.length + " cards · " + qtdMidias() +
     (qtdMidias() === 1 ? " mídia" : " mídias") + ")";
   var qm = $("qtdMidias");
@@ -369,8 +1195,11 @@ function coletar() {
   if (!(altura >= 64 && altura <= 7680)) altura = 1350;
   var duracao = parseFloat($("duracao").value);
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
+  var bib = bibliotecaAtual();
   var cfg = {
-    versao: "0.63.0",
+    versao: "0.65.0",
+    biblioteca: { fundo: bib.fundo, reflexo: bib.reflexo,
+                  sombra: bib.sombra, card: bib.card },
     modoLeve: !!modoLeve,
     titulo: $("titulo").value.trim() || "Carrossel animado",
     modo: $("modo").value,
@@ -400,14 +1229,14 @@ function coletar() {
       contador: $("optContador").checked, progresso: $("optProgresso").checked,
       arrasta: $("optArrasta").checked, loop: $("optLoop").checked, verso: $("optVerso").checked,
       nulls: $("optNulls").checked, alinharCentro: $("optAlinhar").checked,
-      fundoComp: !!($("optFundoComp") && $("optFundoComp").checked),
+      fundoComp: bib.fundoComp,
       textos: $("optTextos").checked,
-    fundoComp: !!($("optFundoComp") && $("optFundoComp").checked), moldura: $("optMoldura").checked
+    fundoComp: bib.fundoComp, moldura: $("optMoldura").checked
     },
     premium: {
-      ativo: $("optPremium").checked, material: $("material").value,
+      ativo: $("optPremium").checked, material: bib.card,
       render3d: $("render3d").value, curvatura: parseFloat($("curvatura").value) || 0,
-      sombra: $("optSombra").checked, reflexo: $("optReflexo").checked,
+      sombra: bib.temSombra, reflexo: bib.temReflexo,
       dof: $("optDof").checked, motionBlur: $("optMotionBlur").checked,
       espessura: $("optEspessura").checked, cameraViva: $("optCameraViva").checked,
       grao: $("optGrao").checked, entrada: true
@@ -445,7 +1274,10 @@ function chamarHostScript(script, cb, timeoutMs) {
     respondeu = true;
     if (timer) clearTimeout(timer);
     out = DOM.normalizarResposta(out);
-    if (!out.ok && !out.cancelado) registrar("host", out.code);
+    if (!out.ok && !out.cancelado) {
+      registrar("host", out.code);
+      registrarErro(out.code, out.message, operacaoAtual, etapaAtual);
+    }
     cb(out);
   }
   timer = setTimeout(function () {
@@ -469,6 +1301,7 @@ function chamarHostScript(script, cb, timeoutMs) {
   }
 }
 function chamarHost(fn, payload, cb, timeoutMs) {
+  etapaAtual = fn;
   var script;
   try {
     script = (DOM && DOM.montarScriptHost)
@@ -489,8 +1322,24 @@ function configAtual() {
   return cfg;
 }
 function salvar() {
-  try { localStorage.setItem(SESSAO_KEY, JSON.stringify(configAtual())); }
-  catch (e) {}
+  try {
+    var anterior = localStorage.getItem(SESSAO_KEY);
+    var novo = JSON.stringify(configAtual());
+    // Backup da ultima sessao boa antes de sobrescrever: se a nova
+    // gravar corrompida (fechou no meio), restaurar volta nela.
+    if (anterior && anterior !== novo &&
+        DOM.recuperarSessao(anterior).ok) {
+      try { localStorage.setItem(SESSAO_KEY + ".backup", anterior); }
+      catch (eB) {}
+    }
+    localStorage.setItem(SESSAO_KEY, novo);
+  } catch (e) {}
+}
+function guardarCorrompido(chave, bruto) {
+  try {
+    localStorage.setItem(chave + ".corrompido",
+                         String(bruto || "").slice(0, 20000));
+  } catch (e) {}
 }
 var salvarDebounced = debounce(salvar, 250);
 var renderPreviewDebounced = debounce(function () { renderPreview(); }, 160);
@@ -532,6 +1381,11 @@ function aplicarConfig(cfg, preservarMidias) {
   setCheck("optVerso", op.verso); setCheck("optNulls", op.nulls);
   setCheck("optAlinhar", op.alinharCentro); setCheck("optTextos", op.textos);
   setCheck("optFundoComp", op.fundoComp);
+  aplicarBiblioteca(cfg.biblioteca,
+    { fundoComp: op.fundoComp,
+      reflexo: (cfg.premium || {}).reflexo,
+      sombra: (cfg.premium || {}).sombra,
+      material: (cfg.premium || {}).material });
   setCheck("optMoldura", op.moldura);
   var pr = cfg.premium || {};
   setCheck("optPremium", pr.ativo); setValor("material", pr.material);
@@ -558,21 +1412,59 @@ function aplicarConfig(cfg, preservarMidias) {
   return true;
 }
 function restaurar() {
-  try {
-    var d = JSON.parse(lerStorage(SESSAO_KEY, "carrosselAE") || "null");
-    if (!d) return false;
-    // Formato antigo (0.48 e antes) nao tinha todos os campos: aplicarConfig
-    // so mexe no que existe, entao a sessao antiga continua abrindo.
-    return aplicarConfig(d, false) && slides.length > 0;
-  } catch (e) { return false; }
+  var bruto = lerStorage(SESSAO_KEY, "carrosselAE");
+  if (!bruto) return false;
+  var rec = DOM.recuperarSessao(bruto);
+  if (!rec.ok) {
+    // Sessao corrompida: guarda copia, tenta o backup da ultima boa
+    // e so entao desiste p/ o padrao (nunca apaga o bruto em silencio).
+    guardarCorrompido(SESSAO_KEY, bruto);
+    var backup = null;
+    try { backup = localStorage.getItem(SESSAO_KEY + ".backup"); } catch (eB) {}
+    var recBackup = backup ? DOM.recuperarSessao(backup) : null;
+    if (recBackup && recBackup.ok) {
+      recuperacaoInfo = "sessao corrompida recuperada do backup da ultima boa";
+      registrar("recuperacao", recuperacaoInfo);
+      status("Sua sessao salva estava corrompida e foi recuperada do " +
+             "backup da ultima boa. Confira os cards e siga usando.",
+             "erro", "ESTADO_RECUPERADO");
+      return aplicarConfig(recBackup.config, false) && slides.length > 0;
+    }
+    recuperacaoInfo = "sessao corrompida sem backup aproveitavel; comecou do padrao";
+    registrar("recuperacao", recuperacaoInfo);
+    status("Sua sessao salva estava corrompida e nao deu para " +
+           "aproveitar; comecei do padrao sem apagar a copia corrompida.",
+           "erro", "ESTADO_RECUPERADO");
+    return false;
+  }
+  if (rec.recuperado) {
+    recuperacaoInfo = "sessao aproveitada descartando: " +
+      rec.descartados.join(", ");
+    registrar("recuperacao", recuperacaoInfo);
+    status("Recuperei sua sessao descartando o que estava invalido (" +
+           rec.descartados.join(", ") + "). O resto ficou como estava.",
+           "erro", "ESTADO_RECUPERADO");
+  }
+  // Formato antigo (0.48 e antes) nao tinha todos os campos: aplicarConfig
+  // so mexe no que existe, entao a sessao antiga continua abrindo.
+  return aplicarConfig(rec.config, false) && slides.length > 0;
 }
 
 // ---------- Presets do usuario (importar/exportar) ----------
+var presetsRecuperacaoAvisada = false;
 function lerPresets() {
-  try {
-    var lista = JSON.parse(localStorage.getItem(PRESETS_KEY) || "[]");
-    return Array.isArray(lista) ? lista : [];
-  } catch (e) { return []; }
+  var bruto = null;
+  try { bruto = localStorage.getItem(PRESETS_KEY); } catch (e) {}
+  var rec = DOM.recuperarPresets(bruto || "[]");
+  if ((rec.corrompido || rec.descartados) && !presetsRecuperacaoAvisada) {
+    presetsRecuperacaoAvisada = true;
+    if (rec.corrompido) guardarCorrompido(PRESETS_KEY, bruto);
+    recuperacaoInfo = rec.corrompido
+      ? "presets corrompidos; copia guardada e lista recomecada"
+      : rec.descartados + " preset(s) invalido(s) descartado(s), validos preservados";
+    registrar("recuperacao", recuperacaoInfo);
+  }
+  return rec.presets;
 }
 function gravarPresets(lista) {
   try { localStorage.setItem(PRESETS_KEY, JSON.stringify(lista)); } catch (e) {}
@@ -784,42 +1676,177 @@ function compPreviewEscolhida() {
   return ultimoResultado && ultimoResultado.renderComps &&
     ultimoResultado.renderComps[0];
 }
+var pvParcial = null;
+var pvCancelarEspera = null;
+function pvBotoesEspera(esperando, podeContinuar) {
+  var cancelar = $("btnPvCancelar"), continuar = $("btnPvContinuar");
+  if (cancelar) cancelar.style.display = esperando ? "" : "none";
+  if (continuar) continuar.style.display = podeContinuar ? "" : "none";
+}
+function pvMostrarFrames(frames, duracao) {
+  pv.frames = frames; pv.duracao = duracao;
+  $("pvScrub").max = pv.frames.length - 1;
+  $("pvScrub").disabled = false; $("btnPvPlay").disabled = false;
+  pvMostrar(0);
+  if (!modoLeve) pvTocar(); else pvParar();
+}
+// Espera de frames cancelavel/continuavel (0.65): cancelar para a
+// espera e guarda o parcial; continuar retoma a MESMA espera nos
+// mesmos arquivos, sem renderizar de novo no AE.
+function pvEsperarFrames(fs, arquivos, chavePv, restaurarFator, concluir) {
+  etapaAtual = "esperar frames do preview";
+  pvBotoesEspera(true, false);
+  var tentativas = 0, ultimoContagem = -1, semProgresso = 0;
+  var espera = null;
+  function encerrar(prontos, completo, cancelado) {
+    if (espera) clearInterval(espera);
+    pvCancelarEspera = null;
+    restaurarFator();
+    $("btnPreview").disabled = false;
+    if (!prontos.length) {
+      pvParcial = { arquivos: arquivos, chave: chavePv,
+                    duracao: pv.duracao };
+      pvBotoesEspera(false, true);
+      if (cancelado) {
+        status("Espera do preview cancelada antes de qualquer frame. " +
+               "Continuar preview retoma sem renderizar de novo.", "ok");
+        concluir({ ok: false, code: "OPERACAO_CANCELADA" });
+      } else {
+        pvErro("Os frames do preview não saíram em 60s. Confira se scripts " +
+               "podem escrever arquivos (Preferências > Scripting e " +
+               "Expressões) e clique em Continuar preview.",
+               "PREVIEW_FALHOU");
+        concluir({ ok: false, code: "PREVIEW_FALHOU" });
+      }
+      return;
+    }
+    var frames;
+    try {
+      frames = prontos.map(function (a) {
+        return "data:image/png;base64," + fs.readFileSync(a).toString("base64");
+      });
+    } catch (eLeitura) {
+      pvBotoesEspera(false, true);
+      pvErro("Não consegui ler os frames do preview. Clique em " +
+             "Continuar preview.", "PREVIEW_FALHOU");
+      concluir({ ok: false, code: "PREVIEW_FALHOU" });
+      return;
+    }
+    if (completo) {
+      pvParcial = null;
+      pvCache.set(chavePv, { frames: frames, duracao: pv.duracao });
+      pvBotoesEspera(false, false);
+    } else {
+      pvParcial = { arquivos: arquivos, chave: chavePv,
+                    duracao: pv.duracao };
+      pvBotoesEspera(false, true);
+    }
+    pvMostrarFrames(frames, pv.duracao);
+    if (cancelado) {
+      status("Espera cancelada com " + frames.length + " de " +
+             arquivos.length + " frames. Continuar preview completa " +
+             "sem renderizar de novo.", "ok");
+      concluir({ ok: false, code: "OPERACAO_CANCELADA" });
+    } else {
+      status(completo
+        ? "Preview animado pronto (" + frames.length + " frames reais da comp)."
+        : "Preview animado parcial (" + frames.length + " de " +
+          arquivos.length + " frames). Continuar preview completa " +
+          "sem renderizar de novo.",
+        completo ? "ok" : "erro", completo ? undefined : "PREVIEW_FALHOU");
+      concluir(completo ? { ok: true }
+                        : { ok: false, code: "PREVIEW_FALHOU" });
+    }
+  }
+  pvCancelarEspera = function () {
+    var prontos = arquivos.filter(function (a) {
+      return pvFramePronto(fs, a);
+    });
+    encerrar(prontos, prontos.length === arquivos.length, true);
+  };
+  // Espera finita e leve: confere a cada 600ms, no maximo 60s, status
+  // so quando a contagem muda. Parcial aproveitavel (>=8) aparece com
+  // aviso; zero frames vira erro visivel. Nada mudo, nada infinito.
+  espera = setInterval(function () {
+    tentativas++;
+    var prontos = arquivos.filter(function (a) {
+      return pvFramePronto(fs, a);
+    });
+    if (prontos.length !== ultimoContagem) {
+      ultimoContagem = prontos.length;
+      semProgresso = 0;
+      status("Preview animado: " + prontos.length + "/" +
+             arquivos.length + " frames… (dá para cancelar a espera)");
+    } else semProgresso++;
+    var completo = prontos.length === arquivos.length;
+    var parcialUtil = prontos.length >= 8 && semProgresso >= 17;
+    if (!completo && !parcialUtil && tentativas <= 100) return;
+    encerrar(prontos, completo, false);
+  }, 600);
+}
 function gerarPreview(forcar) {
+  enfileirarOperacao(forcar ? "Gerar preview animado" : "Preview animado",
+    function (concluir) { gerarPreviewInterno(forcar, concluir); });
+}
+function gerarPreviewInterno(forcar, concluir) {
+  var concluiu = false;
+  function done(resultado) {
+    if (concluiu) return;
+    concluiu = true;
+    concluir(resultado || { ok: true });
+  }
   if (!ultimoResultado || !ultimoResultado.renderComps ||
       !ultimoResultado.renderComps.length) {
     pvErro("Crie o carrossel primeiro: o preview animado nasce da comp criada.",
            "SEM_COMP");
+    done({ ok: false, code: "SEM_COMP" });
     return;
   }
   var compPv = compPreviewEscolhida();
+  var qtdFrames = modoLeve ? 8 : 16;
   var chavePv = (ultimoResultado.operacaoId || ultimoResultado.pasta || "") +
-    "|" + compPv;
+    "|" + compPv + "|" + qtdFrames;
   if (!forcar) {
     var emCache = pvCache.get(chavePv);
     if (emCache && emCache.frames.length) {
-      pv.frames = emCache.frames; pv.duracao = emCache.duracao;
-      $("pvScrub").max = pv.frames.length - 1;
-      $("pvScrub").disabled = false; $("btnPvPlay").disabled = false;
-      pvMostrar(0);
-      if (!modoLeve) pvTocar(); else pvParar();
-      status("Preview animado do cache (" + pv.frames.length + " frames).", "ok");
+      pvBotoesEspera(false, false);
+      pvMostrarFrames(emCache.frames, emCache.duracao);
+      status("Preview animado do cache (" + pv.frames.length +
+             " frames, sem renderizar de novo).", "ok");
+      done({ ok: true });
       return;
     }
+    // Continuar: mesma espera, mesmos arquivos, sem novo render.
+    if (pvParcial && pvParcial.chave === chavePv) {
+      var fsParcial = pvFs();
+      if (fsParcial) {
+        pv.duracao = pvParcial.duracao || pv.duracao;
+        $("btnPreview").disabled = true;
+        status("Continuando o preview de onde parou…");
+        pvEsperarFrames(fsParcial, pvParcial.arquivos, chavePv,
+                        function () {}, done);
+        return;
+      }
+    }
+  } else {
+    pvParcial = null;
   }
   var fs = pvFs();
   if (!fs) {
     pvErro("Preview animado indisponível: o painel não conseguiu ler os " +
            "frames neste After Effects. O carrossel foi criado; confira na comp.",
            "PREVIEW_FALHOU");
+    done({ ok: false, code: "PREVIEW_FALHOU" });
     return;
   }
   $("btnPreview").disabled = true;
   status("Renderizando frames do preview animado no After Effects…");
   chamarHost("CARROSSEL_preview",
-    { comp: compPv, frames: modoLeve ? 8 : 16 }, function (out) {
+    { comp: compPv, frames: qtdFrames }, function (out) {
     if (!out.ok) {
       $("btnPreview").disabled = false;
       pvErro(out.message || "Falhou o preview animado.", out.code);
+      done({ ok: false, code: out.code || "PREVIEW_FALHOU" });
       return;
     }
     pv.duracao = out.duracao || 8;
@@ -837,57 +1864,10 @@ function gerarPreview(forcar) {
       pvErro("O After Effects não devolveu frames do preview. " +
              "Confira Preferências > Scripting e tente Gerar preview de novo.",
              "PREVIEW_FALHOU");
+      done({ ok: false, code: "PREVIEW_FALHOU" });
       return;
     }
-    // Espera finita e leve: confere a cada 600ms, no maximo 60s, status
-    // so quando a contagem muda. Parcial aproveitavel (>=8) aparece com
-    // aviso; zero frames vira erro visivel. Nada mudo, nada infinito.
-    var tentativas = 0, ultimoContagem = -1, semProgresso = 0;
-    var espera = setInterval(function () {
-      tentativas++;
-      var prontos = arquivos.filter(function (a) {
-        return pvFramePronto(fs, a);
-      });
-      if (prontos.length !== ultimoContagem) {
-        ultimoContagem = prontos.length;
-        semProgresso = 0;
-        status("Preview animado: " + prontos.length + "/" +
-               arquivos.length + " frames…");
-      } else semProgresso++;
-      var completo = prontos.length === arquivos.length;
-      var parcialUtil = prontos.length >= 8 && semProgresso >= 17;
-      if (!completo && !parcialUtil && tentativas <= 100) return;
-      clearInterval(espera);
-      restaurarFator();
-      $("btnPreview").disabled = false;
-      if (!prontos.length) {
-        pvErro("Os frames do preview não saíram em 60s. Confira se scripts " +
-               "podem escrever arquivos (Preferências > Scripting e " +
-               "Expressões) e clique em Gerar preview de novo.",
-               "PREVIEW_FALHOU");
-        return;
-      }
-      try {
-        pv.frames = prontos.map(function (a) {
-          return "data:image/png;base64," + fs.readFileSync(a).toString("base64");
-        });
-      } catch (eLeitura) {
-        pvErro("Não consegui ler os frames do preview. Clique em Gerar " +
-               "preview de novo.", "PREVIEW_FALHOU");
-        return;
-      }
-      pvCache.set(chavePv, { frames: pv.frames, duracao: pv.duracao });
-      $("pvScrub").max = pv.frames.length - 1;
-      $("pvScrub").disabled = false;
-      $("btnPvPlay").disabled = false;
-      pvMostrar(0);
-      if (!modoLeve) pvTocar(); else pvParar();
-      status(completo
-        ? "Preview animado pronto (" + pv.frames.length + " frames reais da comp)."
-        : "Preview animado parcial (" + pv.frames.length + " de " +
-          arquivos.length + " frames). Gerar preview de novo completa.",
-        completo ? "ok" : "erro", completo ? undefined : "PREVIEW_FALHOU");
-    }, 600);
+    pvEsperarFrames(fs, arquivos, chavePv, restaurarFator, done);
   }, 60000);
 }
 
@@ -904,6 +1884,16 @@ var MODOS_GALERIA = [
   ["screenwall", "Screen Wall"], ["sequenciador", "Sequenciador"], ["textcarousel", "Carrossel de Texto"]
 ];
 var stage = { tocando: true, t0: null, ultimoMini: 0, ultimoFrame: 0, rafId: null };
+var galeriaMontada = false;
+var changelogMontado = false;
+var stageVisivel = true;
+// Boot leve (0.64): trabalho nao critico espera o navegador ficar
+// ocioso; o caminho criar/abrir nunca espera galeria/changelog/update.
+function agendarOcioso(fn, esperaMs) {
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(function () { fn(); }, { timeout: esperaMs || 1200 });
+  } else setTimeout(fn, esperaMs || 300);
+}
 var stageImgCache = DOM.criarCache(12);
 function hexRgb(h) {
   h = String(h || "#888888").replace("#", "");
@@ -958,7 +1948,11 @@ function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY, mini, alpha) {
   // Base do card = cores.fundo + toque do destaque (igual ao motor),
   // nao pastel inventado que ignorava a cor escolhida.
   var baseCard = misturar(cfg.fundo, cfg.destaque, i % 2 ? 0.14 : 0.07);
-  ctx.fillStyle = img ? "#ffffff" : rgba(baseCard, 1);
+  var estiloCard = (cfg.biblioteca && cfg.biblioteca.card) || cfg.material || "fosco";
+  if (estiloCard === "papel" && !img) baseCard = [247, 241, 229];
+  if (estiloCard === "neon" && !img) baseCard = [16, 17, 20];
+  if (estiloCard === "metal" && !img) baseCard = [201, 150, 46];
+  ctx.fillStyle = img ? "#ffffff" : rgba(baseCard, estiloCard === "vidro" ? 0.72 : 1);
   rr(ctx, -w / 2, -h / 2, w, h, Math.min(28, w * 0.12)); ctx.fill();
   ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
   ctx.save(); rr(ctx, -w / 2, -h / 2, w, h, Math.min(28, w * 0.12)); ctx.clip();
@@ -968,10 +1962,16 @@ function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY, mini, alpha) {
                   img.naturalWidth * esc, img.naturalHeight * esc);
   } else if (!s.imagem && !s.headline && !s.kicker && !s.sub && !s.tag) {
     ctx.fillStyle = rgba(cfg.destaque, 0.9); ctx.textAlign = "center";
-    ctx.font = "800 " + w * 0.42 + "px Arial";
+    ctx.font = "800 " + w * 0.42 + "px " + familiaPrevia(cfg.fonte);
     ctx.fillText(String(i + 1).padStart(2, "0"), 0, h * 0.16);
   }
   ctx.restore();
+  if (estiloCard === "neon" || estiloCard === "contorno" || estiloCard === "vidro") {
+    ctx.strokeStyle = estiloCard === "contorno"
+      ? rgba(cfg.texto, 0.9) : rgba(cfg.destaque, estiloCard === "neon" ? 0.95 : 0.55);
+    ctx.lineWidth = Math.max(2, w * (estiloCard === "neon" ? 0.014 : 0.008));
+    rr(ctx, -w / 2, -h / 2, w, h, Math.min(28, w * 0.12)); ctx.stroke();
+  }
   if (cfg.textos !== false) {
     var lum = (0.2126 * baseCard[0] + 0.7152 * baseCard[1] +
                0.0722 * baseCard[2]) / 255;
@@ -981,7 +1981,7 @@ function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY, mini, alpha) {
     var margemT = w * 0.085;
     if (s.kicker) {
       ctx.fillStyle = rgba(cfg.destaque, 1);
-      ctx.font = "700 " + Math.max(10, w * 0.045) + "px Arial";
+      ctx.font = "700 " + Math.max(10, w * 0.045) + "px " + familiaPrevia(cfg.fonte);
       ctx.fillText(String(s.kicker).toUpperCase().substr(0, 24), 0, h * 0.06);
       ctx.fillStyle = img ? "rgba(255,255,255,0.96)"
                           : (lum > 0.6 ? "rgba(29,29,31,0.92)" : "rgba(250,250,250,0.96)");
@@ -989,15 +1989,15 @@ function desenharCard(ctx, s, i, n, x, y, w, h, cfg, prof, rotY, mini, alpha) {
     // Card so com kicker/apoio/tag nao some: o texto que existe aparece.
     var principal = s.headline || s.sub || s.tag || "";
     if (principal) {
-      ctx.font = "800 " + Math.max(12, w * 0.11) + "px Arial";
+      ctx.font = "800 " + Math.max(12, w * 0.11) + "px " + familiaPrevia(cfg.fonte);
       ctx.fillText(String(principal).substr(0, 22), 0, h * 0.2, w - margemT * 2);
     }
     if (s.headline && s.sub) {
-      ctx.font = "500 " + Math.max(10, w * 0.05) + "px Arial";
+      ctx.font = "500 " + Math.max(10, w * 0.05) + "px " + familiaPrevia(cfg.fonte);
       ctx.fillText(String(s.sub).substr(0, 34), 0, h * 0.32, w - margemT * 2);
     }
     if (cfg.contador) {
-      ctx.font = "600 " + Math.max(10, w * 0.045) + "px Arial";
+      ctx.font = "600 " + Math.max(10, w * 0.045) + "px " + familiaPrevia(cfg.fonte);
       ctx.textAlign = "right";
       ctx.fillText((i + 1) + "/" + n, w / 2 - margemT, -h / 2 + h * 0.09);
     }
@@ -1014,7 +2014,7 @@ function desenharVerso(ctx, i, x, y, w, h, cfg, alpha) {
   ctx.beginPath(); ctx.arc(0, 0, w * 0.31, 0, 7); ctx.stroke();
   ctx.beginPath(); ctx.arc(0, 0, w * 0.2, 0, 7); ctx.stroke();
   ctx.fillStyle = rgba(cfg.texto, 0.95); ctx.textAlign = "center";
-  ctx.font = "700 " + Math.max(11, w * 0.07) + "px Arial";
+  ctx.font = "700 " + Math.max(11, w * 0.07) + "px " + familiaPrevia(cfg.fonte);
   ctx.fillText(cfg.handle || cfg.titulo || "", 0, h * 0.03, w * 0.85);
   ctx.restore();
 }
@@ -1028,13 +2028,15 @@ function desenharTexto3d(ctx, s, x, y, w, h, cfg, prof, rotY, alpha) {
   var tam = Math.max(w * 0.045,
     Math.min(w * 0.15, (w * 0.83) / Math.max(1, palavra.length * 0.62)));
   ctx.fillStyle = rgba(cfg.texto, 1); ctx.textAlign = "center";
-  ctx.font = "800 " + tam + "px Arial";
+  ctx.font = "800 " + tam + "px " + familiaPrevia(cfg.fonte);
   ctx.fillText(palavra, 0, tam * 0.35, w * 0.92);
   ctx.restore();
 }
 var padraoXadrez = null;
 function fundoStage(ctx, W, H, cfg) {
-  if (!cfg.fundoComp) { // transparente: xadrez igual ao AE, via pattern
+  var fundo = (cfg.biblioteca && cfg.biblioteca.fundo) ||
+    (cfg.fundoComp ? "solido" : "transparente");
+  if (fundo === "transparente") { // xadrez igual ao AE, via pattern
     if (!padraoXadrez) {
       var c = document.createElement("canvas");
       c.width = c.height = 32;
@@ -1049,6 +2051,28 @@ function fundoStage(ctx, W, H, cfg) {
     return;
   }
   ctx.fillStyle = rgba(cfg.fundo, 1); ctx.fillRect(0, 0, W, H);
+  if (fundo === "degrade" || fundo === "aurora") {
+    var g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, rgba(cfg.destaque, fundo === "aurora" ? 0.34 : 0.42));
+    g.addColorStop(0.55, rgba(cfg.fundo, 0));
+    g.addColorStop(1, rgba(cfg.destaque, fundo === "aurora" ? 0.26 : 0.14));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  } else if (fundo === "grade") {
+    ctx.strokeStyle = rgba(cfg.destaque, 0.16); ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (var gx = 0; gx <= W; gx += W / 12) { ctx.moveTo(gx, 0); ctx.lineTo(gx, H); }
+    for (var gy = 0; gy <= H; gy += H / 12) { ctx.moveTo(0, gy); ctx.lineTo(W, gy); }
+    ctx.stroke();
+  } else if (fundo === "vinheta") {
+    var v = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.2,
+                                     W / 2, H / 2, Math.max(W, H) * 0.72);
+    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.62)");
+    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  } else if (fundo === "solido") {
+    var s = ctx.createRadialGradient(W * 0.85, H * 0.08, 0, W * 0.85, H * 0.08, W * 0.6);
+    s.addColorStop(0, rgba(cfg.destaque, 0.20)); s.addColorStop(1, rgba(cfg.destaque, 0));
+    ctx.fillStyle = s; ctx.fillRect(0, 0, W, H);
+  }
 }
 var cfgStageCache = { quando: 0, cfg: null };
 function cfgStage() {
@@ -1072,14 +2096,19 @@ function cfgStage() {
              s.sub.trim() || s.tag.trim();
     });
   }
+  var bibStage = bibliotecaAtual();
   var cfg = {
     fundo: hexRgb($("corFundo").value), texto: hexRgb($("corTexto").value),
     destaque: hexRgb($("corDestaque").value), material: $("material").value,
-    espessura: $("optEspessura").checked, reflexo: $("optReflexo").checked,
-    sombra: $("optSombra").checked, contador: $("optContador").checked,
+    espessura: $("optEspessura").checked,
+    reflexo: bibStage.temReflexo,
+    sombra: bibStage.temSombra, contador: $("optContador").checked,
     textos: $("optTextos").checked, verso: $("optVerso").checked,
     premium: $("optPremium").checked,
-    fundoComp: !!($("optFundoComp") && $("optFundoComp").checked),
+    biblioteca: bibStage,
+    giro: parseFloat($("giro").value) || 1,
+    fonte: $("fonte") ? $("fonte").value : "Arial-BoldMT",
+    fundoComp: bibStage.fundoComp,
     alinhar: $("optAlinhar").checked,
     curvatura: parseFloat($("curvatura").value) || 0,
     handle: $("handle").value.trim(), titulo: $("titulo").value.trim(),
@@ -1103,6 +2132,9 @@ function cfgStage() {
   return cfg;
 }
 function anguloAnimado(cfg, t, n) {
+  // Giro fiel ao motor: 2 voltas gira o dobro, -1 gira ao contrario
+  // (antes a previa ignorava o giro escolhido).
+  var giro = cfg.giro || 1;
   var ciclo = (t % cfg.duracao) / cfg.duracao;
   if (cfg.animacao === "paradas" && n > 0) {
     var seg = ciclo * n, i = Math.floor(seg), f = seg - i;
@@ -1110,9 +2142,9 @@ function anguloAnimado(cfg, t, n) {
       u = (u - cfg.pausa) / (1 - cfg.pausa);
       return 1 - Math.pow(1 - u, 3) + Math.sin(u * Math.PI) * 0.045 * (1 - u);
     })(f);
-    return (i + avanco) / n * Math.PI * 2;
+    return (i + avanco) / n * Math.PI * 2 * (giro < 0 ? -1 : 1);
   }
-  return ciclo * Math.PI * 2;
+  return ciclo * Math.PI * 2 * giro;
 }
 function desenharCena(ctx, Wc, Hc, modoBruto, t, cfg, mini) {
   // Mesmo mapa alias->motor, mesmo formato (letterbox), mesma escala
@@ -1128,14 +2160,14 @@ function desenharCena(ctx, Wc, Hc, modoBruto, t, cfg, mini) {
   if (cfg.fundoComp) { ctx.fillStyle = rgba(cfg.fundo, 1); ctx.fillRect(0, 0, W, H); }
   if (!n) {
     ctx.fillStyle = rgba(cfg.texto, 0.85); ctx.textAlign = "center";
-    ctx.font = "600 " + Math.max(28, W * 0.035) + "px Arial";
+    ctx.font = "600 " + Math.max(28, W * 0.035) + "px " + familiaPrevia(cfg.fonte);
     ctx.fillText("Arraste mídias na aba Cards", W / 2, H / 2);
     ctx.restore();
     return;
   }
   if (cfg.handle && !mini) {
     ctx.textAlign = "center"; ctx.fillStyle = rgba(cfg.texto, 0.92);
-    ctx.font = "700 " + H * 0.032 + "px Arial";
+    ctx.font = "700 " + H * 0.032 + "px " + familiaPrevia(cfg.fonte);
     ctx.fillText(cfg.handle, W / 2, H * 0.055);
   }
   var ang = anguloAnimado(cfg, t, n);
@@ -1265,11 +2297,14 @@ function desenharCena(ctx, Wc, Hc, modoBruto, t, cfg, mini) {
                  rotZ: rotZ, alpha: alpha, a: a });
   }
   itens.sort(function (p, q) { return p.prof - q.prof; });
-  var comReflexo = cfg.premium && cfg.reflexo && cfg.fundoComp &&
+  var reflexoEstilo = (cfg.biblioteca && cfg.biblioteca.reflexo) || "nenhum";
+  var comReflexo = cfg.premium && cfg.reflexo &&
     !mini && !modoLeve && modo !== "circular2d" && modo !== "texto3d";
   if (comReflexo) {
+    var forcaReflexo = reflexoEstilo === "espelho" ? 0.38
+      : (reflexoEstilo === "brilho" ? 0.34 : 0.22);
     var g2 = ctx.createRadialGradient(W / 2, H * 0.84, 0, W / 2, H * 0.84, W * 0.48);
-    g2.addColorStop(0, rgba(cfg.destaque, 0.22)); g2.addColorStop(1, rgba(cfg.destaque, 0));
+    g2.addColorStop(0, rgba(cfg.destaque, forcaReflexo)); g2.addColorStop(1, rgba(cfg.destaque, 0));
     ctx.fillStyle = g2;
     ctx.save(); ctx.translate(W / 2, H * 0.84); ctx.scale(1, 0.22);
     ctx.beginPath(); ctx.arc(0, 0, W * 0.48, 0, 7); ctx.fill(); ctx.restore();
@@ -1277,7 +2312,10 @@ function desenharCena(ctx, Wc, Hc, modoBruto, t, cfg, mini) {
   itens.forEach(function (it) {
     var w = tam.w * it.esc, h = tam.h * it.esc;
     if (cfg.premium && cfg.sombra && !modoLeve && modo !== "texto3d") {
-      ctx.fillStyle = "rgba(0,0,0," + (0.16 + 0.3 * it.prof) + ")";
+      var sombraEstilo = (cfg.biblioteca && cfg.biblioteca.sombra) || "suave";
+      var forcaSombra = sombraEstilo === "dramatica" ? 0.5
+        : (sombraEstilo === "contato" ? 0.4 : 0.3);
+      ctx.fillStyle = "rgba(0,0,0," + (0.1 + forcaSombra * it.prof) + ")";
       ctx.save(); ctx.translate(it.x, H * 0.845); ctx.scale(1, 0.16);
       ctx.beginPath(); ctx.arc(0, 0, w * 0.52, 0, 7); ctx.fill(); ctx.restore();
     }
@@ -1302,6 +2340,8 @@ function desenharCena(ctx, Wc, Hc, modoBruto, t, cfg, mini) {
   ctx.restore();
 }
 function montarGaleria() {
+  if (galeriaMontada) { sincronizarGaleria(); return; }
+  galeriaMontada = true;
   var gal = $("galeriaModos");
   gal.innerHTML = MODOS_GALERIA.map(function (m) {
     return '<button type="button" class="gal-item" data-modo="' + m[0] +
@@ -1369,7 +2409,7 @@ function desenharStage(agora) {
   return { t: t, cfg: cfg };
 }
 function acordarStage() {
-  if (modoLeve || document.hidden || !stage.tocando ||
+  if (modoLeve || document.hidden || !stage.tocando || !stageVisivel ||
       abaAtual !== "criar" || stage.rafId) return;
   if (typeof requestAnimationFrame === "function")
     stage.rafId = requestAnimationFrame(loopStage);
@@ -1379,7 +2419,7 @@ function loopStage(agora) {
   /* Cadeia PARA oculta/pausada/outra aba/modo leve: zero wakeup
      (antes rAF a 60fps so p/ descobrir que nao devia desenhar).
      Volta em acordarStage: aba, play, visibilidade, modo leve. */
-  if (modoLeve || document.hidden || !stage.tocando ||
+  if (modoLeve || document.hidden || !stage.tocando || !stageVisivel ||
       abaAtual !== "criar") return;
   stage.rafId = requestAnimationFrame(loopStage);
   if (agora - stage.ultimoFrame < 33) return; // previa a ~30fps, leve
@@ -1427,8 +2467,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.63.0";
-var CA_DISPLAY = "Alpha 0.63";
+var CA_VERSION = "0.65.0";
+var CA_DISPLAY = "Alpha 0.65";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 // icon.png entra no atualizador (binario, hash dos bytes): icone novo
 // nao fica preso na instalacao antiga. Arquivo futuro: o canal declara
@@ -1436,7 +2476,47 @@ var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 // (DOM.listaArquivosAtualizacao), sempre com sha256 obrigatorio.
 var CA_ARQUIVOS = ["CSXS/manifest.xml", "client/index.html", "client/CSInterface.js",
                    "client/domain.js", "client/main.js", "client/style.css",
-                   "client/icon.png", "host/hostscript.jsx"];
+                   "client/icon.png", "host/hostscript.jsx",
+                   "client/assets/biblioteca.json",
+                   "client/assets/estilos-card/contorno.svg",
+                   "client/assets/estilos-card/fosco.svg",
+                   "client/assets/estilos-card/metal.svg",
+                   "client/assets/estilos-card/neon.svg",
+                   "client/assets/estilos-card/papel.svg",
+                   "client/assets/estilos-card/vidro.svg",
+                   "client/assets/fontes/DejaVuSans-Bold.ttf",
+                   "client/assets/fontes/LEIA-ME-FONTES.txt",
+                   "client/assets/fontes/LICENCA-DejaVu.txt",
+                   "client/assets/fontes/LICENCA-Liberation.txt",
+                   "client/assets/fontes/LiberationSans-Bold.ttf",
+                   "client/assets/fontes/LiberationSerif-Bold.ttf",
+                   "client/assets/fundos/aurora.svg",
+                   "client/assets/fundos/degrade.svg",
+                   "client/assets/fundos/grade.svg",
+                   "client/assets/fundos/solido.svg",
+                   "client/assets/fundos/transparente.svg",
+                   "client/assets/fundos/vinheta.svg",
+                   "client/assets/icones/atualizar.svg",
+                   "client/assets/icones/cards.svg",
+                   "client/assets/icones/carrossel.svg",
+                   "client/assets/icones/correcoes.svg",
+                   "client/assets/icones/estilo.svg",
+                   "client/assets/icones/finalizar.svg",
+                   "client/assets/icones/fonte.svg",
+                   "client/assets/icones/fundo.svg",
+                   "client/assets/icones/preset.svg",
+                   "client/assets/icones/reflexo.svg",
+                   "client/assets/icones/sombra.svg",
+                   "client/assets/icones/texto.svg",
+                   "client/assets/presets/presets-proprios.json",
+                   "client/assets/reflexos/brilho.svg",
+                   "client/assets/reflexos/chao-suave.svg",
+                   "client/assets/reflexos/espelho.svg",
+                   "client/assets/reflexos/nenhum.svg",
+                   "client/assets/sombras/contato.svg",
+                   "client/assets/sombras/dramatica.svg",
+                   "client/assets/sombras/nenhuma.svg",
+                   "client/assets/sombras/suave.svg"];
 var CA_LIMITE_TEXTO = 2 * 1024 * 1024;
 var CA_LIMITE_BINARIO = 1024 * 1024;
 function canalBetaAtivo() {
@@ -1448,6 +2528,7 @@ function caUpdateUrl() {
   return "https://raw.githubusercontent.com/" + CA_REPO + "/main/" + arquivo;
 }
 function renderChangelog(notasCanal, versaoCanal) {
+  changelogMontado = true;
   var box = $("changelog");
   if (!box) return;
   var html = "";
@@ -1466,17 +2547,32 @@ function renderChangelog(notasCanal, versaoCanal) {
     " · instalada: " + CA_DISPLAY + ".";
 }
 function caNewer(a, b) { return DOM.versaoMaior(a, b); }
-function caFetch(url, ms) {
+function caFetch(url, ms, controladorExterno) {
   // Canal publico: sem token, sem Authorization. O timeout cobre
   // cabecalho E corpo (nao limpa ao resolver o fetch): corpo travado
-  // aborta igual a conexao travada.
+  // aborta igual a conexao travada. Cancelar download aborta pelo
+  // controlador externo (0.65).
   var opts = { headers: {} };
   if (typeof AbortController === "function") {
-    var ctl = new AbortController();
+    var ctl = controladorExterno || new AbortController();
     setTimeout(function () { try { ctl.abort(); } catch (eA) {} }, ms);
     opts.signal = ctl.signal;
   }
   return fetch(url, opts);
+}
+var caDownload = null;
+function caBotoesDownload(cancelar, continuar) {
+  var bC = $("btnUpdateCancelar"), bCont = $("btnUpdateContinuar");
+  if (bC) bC.style.display = cancelar ? "" : "none";
+  if (bCont) bCont.style.display = continuar ? "" : "none";
+}
+function cancelarDownloadUpdate() {
+  if (!caDownload || !caAtualizando) return;
+  caDownload.cancelado = true;
+  (caDownload.controladores || []).forEach(function (ctl) {
+    try { ctl.abort(); } catch (e) {}
+  });
+  registrar("update", "download cancelado pelo usuario; baixados guardados p/ continuar");
 }
 // Leitura com teto: content-length mentiroso/ausente nao fura, o
 // tamanho real lido confere antes de usar (download sem teto fora).
@@ -1544,7 +2640,7 @@ function caSha256(dados) {
   } else return "";
   return hash.digest("hex");
 }
-function caEhBinario(rel) { return /\.(png|svg)$/i.test(rel) && /\.png$/i.test(rel); }
+function caEhBinario(rel) { return /\.(png|ttf)$/i.test(rel); }
 // Integridade: o version.json da release precisa trazer "sha256" com o hash
 // de cada arquivo do painel (gerar com gerar-sha256-atualizacao.js). Sem hash
 // ou com hash divergente, a atualizacao e recusada antes de gravar nada.
@@ -1601,7 +2697,7 @@ function caAvisoReiniciarPendente() {
   caSetEstado("aguardando-reiniciar", "atualização concluída — reinicie o programa para a nova versão entrar.");
   return true;
 }
-function caAutoUpdate(info) {
+function caAutoUpdate(info, continuar) {
   var st = $("updateTopStatus");
   if (caAtualizando) return; // clique duplo nao dispara duas trocas
   if (!DOM.varianteCanalCompativel(info, VARIANTE)) {
@@ -1638,27 +2734,65 @@ function caAutoUpdate(info) {
   function encerrar() {
     caAtualizando = false;
     if (btnUpd) btnUpd.disabled = false;
+    caBotoesDownload(false, !!(caDownload && caDownload.pausado));
   }
   var arquivos = DOM.listaArquivosAtualizacao(CA_ARQUIVOS, info.arquivos);
-  caSetEstado("baixando", "Baixando " + (info.name || info.version) + "…");
-  var baixados = {};
-  var fila = arquivos.slice();
-  function proximo() {
-    if (!fila.length) return gravar();
+  // Continuar reaproveita o ja baixado (cache do download): so busca
+  // o que falta. Cancelar/falhar guarda os baixados, nada e gravado.
+  var reaproveitar = !!(continuar && caDownload &&
+    caDownload.info && caDownload.info.version === info.version);
+  var baixados = reaproveitar ? caDownload.baixados : {};
+  caDownload = { info: info, baixados: baixados, cancelado: false,
+                 pausado: false, controladores: [] };
+  var fila = arquivos.filter(function (rel) { return !(rel in baixados); });
+  var emVoo = 0, falhou = false;
+  caSetEstado("baixando", (reaproveitar ? "Continuando download de " :
+    "Baixando ") + (info.name || info.version) + "… " +
+    (arquivos.length - fila.length) + "/" + arquivos.length + " arquivos");
+  caBotoesDownload(true, false);
+  function progressoDownload() {
+    var feitos = arquivos.length - fila.length - emVoo;
+    st.textContent = "Baixando… " + feitos + "/" + arquivos.length +
+      " arquivos (" + Math.round(feitos * 100 / arquivos.length) +
+      "%) — cancelar guarda o já baixado para continuar.";
+  }
+  function pausarDownload(motivo) {
+    if (falhou) return;
+    falhou = true;
+    caDownload.pausado = true;
+    encerrar();
+    caSetEstado("download-pausado", motivo +
+      " Nada foi alterado; Continuar download busca só o que falta (" +
+      Object.keys(baixados).length + "/" + arquivos.length + " já baixados).");
+    registrarErro("UPDATE_SEM_CANAL", motivo, "Atualizar PixelOrbit",
+                  "baixar arquivos");
+  }
+  function trabalhador() {
+    if (falhou || caDownload.cancelado) return;
+    if (!fila.length) {
+      if (emVoo === 0) { caBotoesDownload(false, false); gravar(); }
+      return;
+    }
     var rel = fila.shift();
+    emVoo++;
+    progressoDownload();
     var binario = caEhBinario(rel);
-    caFetch(base + rel + "?t=" + Date.now(), 30000).then(function (r) {
+    var ctl = (typeof AbortController === "function")
+      ? new AbortController() : null;
+    if (ctl) caDownload.controladores.push(ctl);
+    caFetch(base + rel + "?t=" + Date.now(), 30000, ctl).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return caLerLimitado(r, binario ? CA_LIMITE_BINARIO : CA_LIMITE_TEXTO,
                            binario);
     }).then(function (dados) {
+      emVoo--;
       var tamanho = binario ? dados.byteLength : dados.length;
       if (!tamanho || tamanho < 100) throw new Error("arquivo vazio: " + rel);
       if (binario) {
         var bytes = new Uint8Array(dados);
-        // Assinatura PNG: binario trocado nao entra como icone.
-        if (!(bytes[0] === 0x89 && bytes[1] === 0x50 &&
-              bytes[2] === 0x4e && bytes[3] === 0x47)) {
+        // Assinatura por extensao (0.65): PNG p/ icone, TTF p/ fonte.
+        // A 0.64 exigia PNG de tudo e o download falhava no .ttf.
+        if (!DOM.assinaturaBinarioValida(rel, bytes)) {
           throw new Error("arquivo binario invalido: " + rel);
         }
         baixados[rel] = (typeof Buffer !== "undefined")
@@ -1666,12 +2800,27 @@ function caAutoUpdate(info) {
       } else {
         baixados[rel] = dados;
       }
-      st.textContent = "Baixando… " + (arquivos.length - fila.length) + "/" + arquivos.length;
-      proximo();
+      progressoDownload();
+      trabalhador();
     }).catch(function (e) {
-      encerrar();
-      caSetEstado("falhou", "Falhou o download (" + e.message + "). Nada foi alterado; tente de novo.");
+      emVoo--;
+      if (caDownload.cancelado) {
+        pausarDownload("Download cancelado.");
+        return;
+      }
+      // Falha guarda o baixado e para os outros trabalhadores.
+      caDownload.cancelado = true;
+      (caDownload.controladores || []).forEach(function (c) {
+        try { c.abort(); } catch (eA) {}
+      });
+      pausarDownload("Falhou o download (" + e.message + ").");
     });
+  }
+  function proximo() {
+    // 3 trabalhadores em paralelo (antes era 1 por vez): mesmo teto,
+    // mesmo SHA antes de gravar, progresso real por arquivo.
+    if (!fila.length) { caBotoesDownload(false, false); return gravar(); }
+    trabalhador(); trabalhador(); trabalhador();
   }
   function gravar() {
     caSetEstado("conferindo", "Conferindo integridade (SHA-256) e variante antes de gravar…");
@@ -1942,6 +3091,13 @@ function mostrarAba(nome) {
   });
   window.scrollTo(0, 0);
   if (nome === "criar") acordarStage();
+  if (nome === "atualizacoes") {
+    if (!changelogMontado) renderChangelog();
+    var diagEl = $("diagPreview");
+    if (diagEl) diagEl.textContent = montarDiagnostico();
+    atualizarRegistroUI();
+    atualizarDiagOptinUI();
+  }
 }
 
 
@@ -2102,6 +3258,13 @@ function ligar(id, evento, fn) {
 function init() {
   registrar("abrir", VARIANTE + " " + CA_DISPLAY);
   secaoInit("estilos e slides", function () {
+    preencherSelectBiblioteca("fundoEstilo", DOM.BIBLIOTECA.fundos);
+    preencherSelectBiblioteca("reflexoEstilo", DOM.BIBLIOTECA.reflexos);
+    preencherSelectBiblioteca("sombraEstilo", DOM.BIBLIOTECA.sombras);
+    preencherSelectBiblioteca("cardEstilo", DOM.BIBLIOTECA.estilosCard);
+    preencherSelectBiblioteca("presetProprio", DOM.BIBLIOTECA.presets);
+    aplicarBiblioteca({ fundo: "transparente", reflexo: "nenhum",
+                        sombra: "suave", card: "fosco" });
     var sel = $("estilo");
     Object.keys(ESTILOS).forEach(function (k) {
       var o = document.createElement("option"); o.value = k; o.textContent = ESTILOS[k].nome; sel.appendChild(o);
@@ -2132,11 +3295,45 @@ function init() {
       ligar(id, "change", function () { salvarDebounced(); desenharStageEstatico(); });
     });
     ["optTextos", "optMoldura", "optContador", "optProgresso", "optArrasta",
-     "optLoop", "optVerso", "optNulls", "optAlinhar", "optPremium", "optSombra",
-     "optReflexo", "optDof", "optMotionBlur", "optEspessura", "optCameraViva",
+     "optLoop", "optVerso", "optNulls", "optAlinhar", "optPremium",
+     "optDof", "optMotionBlur", "optEspessura", "optCameraViva",
      "optGrao"].forEach(function (id) {
       ligar(id, "change", function () { salvarDebounced(); desenharStageEstatico(); });
     });
+    // Biblioteca manda; checkbox/material legados espelham (nunca divergem)
+    ["fundoEstilo", "reflexoEstilo", "sombraEstilo", "cardEstilo"].forEach(function (id) {
+      ligar(id, "change", function () {
+        aplicarBiblioteca(bibliotecaAtual());
+        salvarDebounced(); desenharStageEstatico();
+      });
+    });
+    ligar("material", "change", function () {
+      var b = bibliotecaAtual(); b.card = $("material").value;
+      aplicarBiblioteca(b); salvarDebounced(); desenharStageEstatico();
+    });
+    ligar("optFundoComp", "change", function () {
+      var b = bibliotecaAtual();
+      b.fundo = $("optFundoComp").checked ? "solido" : "transparente";
+      aplicarBiblioteca(b); salvarDebounced(); desenharStageEstatico();
+    });
+    ligar("optReflexo", "change", function () {
+      var b = bibliotecaAtual();
+      b.reflexo = $("optReflexo").checked ? "chao-suave" : "nenhum";
+      aplicarBiblioteca(b); salvarDebounced(); desenharStageEstatico();
+    });
+    ligar("optSombra", "change", function () {
+      var b = bibliotecaAtual();
+      b.sombra = $("optSombra").checked ? "suave" : "nenhuma";
+      aplicarBiblioteca(b); salvarDebounced(); desenharStageEstatico();
+    });
+    ligar("btnPresetProprio", "click", aplicarPresetProprio);
+    ligar("fonte", "change", function () { carregarFontePrevia($("fonte").value); });
+    var detalhesBib = $("bibliotecaDetalhes");
+    if (detalhesBib && detalhesBib.addEventListener) {
+      detalhesBib.addEventListener("toggle", function () {
+        if (detalhesBib.open) montarBibliotecaGaleria();
+      });
+    }
   });
   secaoInit("entrada de midia", ligarEntradaMidia);
   secaoInit("cards", function () {
@@ -2183,12 +3380,20 @@ function init() {
           (minimo === 3 ? " (anel com 2 nao fecha)" : "") + ".",
           "erro", "SEM_SELECAO"); return;
       }
-      status("Criando no After Effects…");
+      var emCacheResultado = resultadoCache.get(p.operacaoId);
+      status(emCacheResultado
+        ? "Mesma configuração de antes (cache de resultado): conferindo " +
+          "no After Effects antes de dar pronto…"
+        : "Criando no After Effects…");
       $("btnCriar").disabled = true;
+      enfileirarOperacao("Criar carrossel", function (concluir) {
       chamarHost("CARROSSEL_criar", p, function (out) {
+        concluir(out);
         $("btnCriar").disabled = trialExpirado();
         if (out.ok) {
           ultimoResultado = out;
+          resultadoCache.set(p.operacaoId, out);
+          registrarEstilo(p);
           $("btnRender").disabled = false;
           // Atualizar midias so onde ha comps Midia (painel, nao
           // selecionadas/texto): botao nao promete o que nao existe.
@@ -2203,6 +3408,7 @@ function init() {
           mostrarAba("finalizar");
           gerarPreview(false);
         } else status(out.message, "erro", out.code);
+      });
       });
     });
     ligar("btnCriarTexto", "click", function () {
@@ -2225,11 +3431,15 @@ function init() {
       status("Criando carrossel de texto…");
       var btnTexto = $("btnCriarTexto");
       if (btnTexto) btnTexto.disabled = true;
+      enfileirarOperacao("Criar carrossel de texto", function (concluir) {
       chamarHost("CARROSSEL_criar", p, function (out) {
+        concluir(out);
         if (btnTexto) btnTexto.disabled = trialExpirado();
         status(out.message, out.ok ? "ok" : "erro", out.code);
         if (out.ok) {
           ultimoResultado = out;
+          resultadoCache.set(p.operacaoId, out);
+          registrarEstilo(p);
           $("btnRender").disabled = false;
           $("btnAtualizar").disabled = true;
           $("btnPreview").disabled = false;
@@ -2239,39 +3449,61 @@ function init() {
           gerarPreview(false);
         }
       });
+      });
     });
-    ligar("btnExportar3D", "click", function () { chamarHost("CARROSSEL_exportar3D", {}, function (out) { status(out.ok ? ("Ponte 3D exportada: " + out.camadas + " camadas.") : out.message, out.ok ? "ok" : "erro", out.code); }); });
+    ligar("btnExportar3D", "click", function () {
+      enfileirarOperacao("Exportar ponte 3D", function (concluir) {
+        chamarHost("CARROSSEL_exportar3D", {}, function (out) {
+          concluir(out);
+          status(out.ok ? ("Ponte 3D exportada: " + out.camadas + " camadas.") : out.message, out.ok ? "ok" : "erro", out.code);
+        });
+      });
+    });
     ligar("btnRender", "click", function () {
       if (!ultimoResultado) return;
+      var alvoRender = ultimoResultado;
       status("Escolha a pasta de saída no After Effects…");
-      chamarHost("CARROSSEL_render", { comps: ultimoResultado.renderComps || [], operacaoId: ultimoResultado.operacaoId || "", pasta: ultimoResultado.pasta || "" }, function (out) {
-        status(out.message, out.ok ? "ok" : "erro", out.code);
+      enfileirarOperacao("Adicionar à fila de render", function (concluir) {
+        chamarHost("CARROSSEL_render", { comps: alvoRender.renderComps || [], operacaoId: alvoRender.operacaoId || "", pasta: alvoRender.pasta || "" }, function (out) {
+          concluir(out);
+          status(out.message, out.ok ? "ok" : "erro", out.code);
+        });
       });
     });
     ligar("btnRemover", "click", function () {
       if (!ultimoResultado) return;
+      var alvoRemover = ultimoResultado;
       status("Removendo o carrossel criado…");
+      enfileirarOperacao("Remover carrossel criado", function (concluir) {
       chamarHost("CARROSSEL_remover", {
-        pasta: ultimoResultado.pasta,
-        operacaoId: ultimoResultado.operacaoId || ""
+        pasta: alvoRemover.pasta,
+        operacaoId: alvoRemover.operacaoId || ""
       }, function (out) {
+        concluir(out);
         status(out.message, out.ok ? "ok" : "erro", out.code);
         if (out.ok) {
           ultimoResultado = null;
-          pvCache.limpar(); pv.frames = []; pvParar();
+          resultadoCache.limpar();
+          pvCache.limpar(); pv.frames = []; pvParcial = null; pvParar();
+          pvBotoesEspera(false, false);
           $("btnRender").disabled = true;
           $("btnAtualizar").disabled = true;
           $("btnPreview").disabled = true;
           $("btnRemover").disabled = true;
         }
       });
+      });
     });
     ligar("btnAtualizar", "click", function () {
       if (!ultimoResultado) return;
+      var alvoAtualizar = ultimoResultado;
       var p = coletar();
       status("Atualizando mídias dos cards…");
-      chamarHost("CARROSSEL_atualizarMidias", { pasta: ultimoResultado.pasta, operacaoId: ultimoResultado.operacaoId || "", slides: p.slides, midiaOpcoes: p.midiaOpcoes }, function (out) {
-        status(out.message, out.ok ? "ok" : "erro", out.code);
+      enfileirarOperacao("Atualizar mídias dos cards", function (concluir) {
+        chamarHost("CARROSSEL_atualizarMidias", { pasta: alvoAtualizar.pasta, operacaoId: alvoAtualizar.operacaoId || "", slides: p.slides, midiaOpcoes: p.midiaOpcoes }, function (out) {
+          concluir(out);
+          status(out.message, out.ok ? "ok" : "erro", out.code);
+        });
       });
     });
   });
@@ -2279,6 +3511,10 @@ function init() {
     ligar("btnPreview", "click", function () { gerarPreview(true); });
     ligar("pvComp", "change", function () { gerarPreview(false); });
     ligar("btnPvPlay", "click", function () { pv.tocando ? pvParar() : pvTocar(); });
+    ligar("btnPvCancelar", "click", function () {
+      if (pvCancelarEspera) pvCancelarEspera();
+    });
+    ligar("btnPvContinuar", "click", function () { gerarPreview(false); });
     ligar("pvScrub", "input", function () { pvParar(); pvMostrar(parseInt($("pvScrub").value, 10)); });
     ligar("curvatura", "input", function () { $("curvOut").textContent = $("curvatura").value + "%"; salvarDebounced(); desenharStageEstatico(); });
     ligar("espacamento", "input", function () { $("espOut").textContent = $("espacamento").value + "%"; salvarDebounced(); });
@@ -2286,6 +3522,13 @@ function init() {
   });
   secaoInit("atualizacoes e diagnostico", function () {
     ligar("btnCheckUpdate", "click", function () { caCheckUpdate(true); });
+    ligar("btnUpdateCancelar", "click", cancelarDownloadUpdate);
+    ligar("btnUpdateContinuar", "click", function () {
+      if (caDownload && caDownload.info) {
+        caBotoesDownload(false, false);
+        caAutoUpdate(caDownload.info, true);
+      }
+    });
     var chkBeta = $("optCanalBeta");
     if (chkBeta) chkBeta.checked = canalBetaAtivo();
     ligar("optCanalBeta", "change", function () {
@@ -2296,13 +3539,43 @@ function init() {
         : "Canal estável: só versões aprovadas.", "ok");
       caCheckUpdate(true);
     });
-    renderChangelog();
+    // Changelog so monta ao abrir a aba Atualizacoes (boot leve).
     ligar("btnVerTour", "click", function () { mostrarOnboarding(true); });
     ligar("btnDiagnostico", "click", copiarDiagnostico);
+    ligar("btnRegistroCopiar", "click", copiarDiagnostico);
+    ligar("btnExportarErros", "click", exportarRelatorioErros);
+    ligar("btnLimparErros", "click", limparRegistroErros);
+    ligar("btnCausaDiagnostico", "click", copiarDiagnostico);
+    ligar("btnCausaExportar", "click", exportarRelatorioErros);
+    ligar("btnCausaFechar", "click", esconderCausa);
+    ligar("btnFilaCancelar", "click", cancelarAguardando);
+    ligar("btnAutoteste", "click", function () { rodarAutoteste("manual"); });
+    ligar("btnDiagAceitar", "click", function () {
+      definirDiagOptin("sim", "primeira-abertura");
+    });
+    ligar("btnDiagRecusar", "click", function () {
+      definirDiagOptin("nao", "primeira-abertura");
+    });
+    ligar("btnDiagIdioma", "click", function () {
+      diagOptinIdioma = diagOptinIdioma === "en" ? "pt" : "en";
+      renderDiagOptin();
+    });
+    ligar("optDiagEnvio", "change", function () {
+      definirDiagOptin($("optDiagEnvio").checked ? "sim" : "nao",
+                       "configuracoes");
+    });
+    ligar("btnDiagEnviar", "click", function () {
+      enviarFilaDiagnostico(false);
+    });
+    ligar("btnLimparFilaDiag", "click", limparFilaDiagnostico);
+    atualizarRegistroUI();
+    mostrarDiagOptinPrimeiraAbertura();
+    autotestePrimeiraAbertura();
+    agendarEnvioDiagnostico(3000);
     ligar("btnContato", "click", function () {
       abrirLinkExterno(LINK_CONTATO, "contato");
     });
-    caCheckUpdate(false);
+    agendarOcioso(function () { caCheckUpdate(false); }, 1500);
   });
   secaoInit("correcoes", function () {
     ligar("btnCorrecao", "click", enviarCorrecao);
@@ -2314,6 +3587,9 @@ function init() {
     ligar("btnPresetExcluir", "click", excluirPreset);
     ligar("btnPresetExportar", "click", exportarPreset);
     ligar("btnPresetImportar", "click", importarPreset);
+    ligar("btnMeuEstilo", "click", aplicarMeuEstilo);
+    ligar("btnEsquecerEstilo", "click", esquecerEstilo);
+    atualizarMeuEstilo();
   });
   secaoInit("onboarding e modo leve", function () {
     ligar("btnOnbOk", "click", tourProximo);
@@ -2370,7 +3646,22 @@ function init() {
       b.addEventListener("click", function () { mostrarAba(b.dataset.aba); });
     });
     mostrarAba("criar");
-    montarGaleria();
+    // Galeria de modos (21 miniaturas) so quando visivel/ocioso.
+    if (typeof IntersectionObserver === "function" && $("galeriaModos")) {
+      var obsGaleria = new IntersectionObserver(function (entradas) {
+        if (entradas.some(function (e) { return e.isIntersecting; })) {
+          montarGaleria(); obsGaleria.disconnect();
+        }
+      });
+      obsGaleria.observe($("galeriaModos"));
+    } else agendarOcioso(montarGaleria, 600);
+    if (typeof IntersectionObserver === "function" && $("stage")) {
+      var obsStage = new IntersectionObserver(function (entradas) {
+        stageVisivel = entradas.some(function (e) { return e.isIntersecting; });
+        if (stageVisivel) acordarStage();
+      });
+      obsStage.observe($("stage"));
+    }
     ligar("modo", "change", sincronizarGaleria);
     ligar("btnStagePlay", "click", function () {
       stage.tocando = !stage.tocando;
@@ -2381,6 +3672,7 @@ function init() {
       document.addEventListener("visibilitychange", acordarStage);
     acordarStage();
     iniciarPollingSelecao();
+    ligarAtalhos();
   });
   secaoInit("trial e ping", function () {
     aplicarTrial();

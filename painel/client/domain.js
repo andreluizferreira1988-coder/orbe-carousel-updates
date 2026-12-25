@@ -56,8 +56,8 @@
   }
   // Atualizador: lista de arquivos do canal (mecanismo p/ arquivo novo
   // futuro sem trocar o painel antes). So caminho relativo seguro de
-  // extensao conhecida, sem "..", teto de 30 arquivos.
-  var EXT_ATUALIZACAO = ["js", "css", "html", "xml", "jsx", "png", "svg", "json"];
+  // extensao conhecida, sem "..", teto de 80 arquivos (biblioteca de assets da 0.64 entra).
+  var EXT_ATUALIZACAO = ["js", "css", "html", "xml", "jsx", "png", "svg", "json", "ttf", "txt"];
   function arquivoAtualizacaoValido(rel) {
     var r = String(rel || "");
     if (!/^[A-Za-z0-9_\-\.]+(\/[A-Za-z0-9_\-\.]+)*$/.test(r)) return false;
@@ -68,7 +68,7 @@
   function listaArquivosAtualizacao(base, declarados) {
     var saida = [], vistos = {};
     (base || []).concat(declarados || []).forEach(function (rel) {
-      if (arquivoAtualizacaoValido(rel) && !vistos[rel] && saida.length < 30) {
+      if (arquivoAtualizacaoValido(rel) && !vistos[rel] && saida.length < 80) {
         vistos[rel] = 1; saida.push(rel);
       }
     });
@@ -116,7 +116,10 @@
     UPDATE_VARIANTE_DIVERGENTE: "A atualização do canal é de outra variante do PixelOrbit e foi recusada sem alterar nada.",
     MIDIA_NAO_ENCONTRADA: "Uma mídia não foi encontrada no disco e o card não foi criado com número no lugar da foto. Confira o caminho e tente de novo.",
     MIDIA_SEM_DIMENSAO: "Uma mídia não tem imagem (áudio ou arquivo inválido) e não pode virar card. Troque por foto ou vídeo.",
-    UPDATE_SEM_MARCADOR_VARIANTE: "Não confirmei a variante nos arquivos baixados; atualização recusada sem alterar nada."
+    UPDATE_SEM_MARCADOR_VARIANTE: "Não confirmei a variante nos arquivos baixados; atualização recusada sem alterar nada.",
+    AUTOTESTE_FALHOU: "O autoteste do painel achou um problema. Veja a causa e o conserto abaixo e copie o diagnóstico.",
+    ESTADO_RECUPERADO: "Um estado salvo estava corrompido e foi recuperado sem apagar o que dava para aproveitar.",
+    OPERACAO_CANCELADA: "Operação cancelada antes de começar. Nada foi alterado no projeto."
   };
   function mensagemErro(codigo) {
     return ERROS[codigo] || ERROS.HOST_ERRO;
@@ -493,9 +496,163 @@
     ];
   }
 
+
+  // Biblioteca propria (0.64): fundos/reflexos/sombras/estilos de card,
+  // fontes livres, icones e presets proprios dentro do instalador.
+  // Assets procedurais proprios (SVG gerado p/ o PixelOrbit) + fontes
+  // livres com licenca ao lado em client/assets/fontes/. O motor cria
+  // camadas nativas editaveis (nao importa SVG: mais rapido e editavel);
+  // os SVG sao a referencia visual fiel da previa/biblioteca.
+  var BIBLIOTECA = {
+    fundos: [
+      { id: "transparente", nome: "Transparente (padrão)" },
+      { id: "solido", nome: "Sólido" },
+      { id: "degrade", nome: "Degradê" },
+      { id: "aurora", nome: "Aurora" },
+      { id: "grade", nome: "Grade" },
+      { id: "vinheta", nome: "Vinheta" }
+    ],
+    reflexos: [
+      { id: "nenhum", nome: "Nenhum (padrão limpo)" },
+      { id: "chao-suave", nome: "Chão suave" },
+      { id: "espelho", nome: "Espelho" },
+      { id: "brilho", nome: "Brilho" }
+    ],
+    sombras: [
+      { id: "nenhuma", nome: "Nenhuma" },
+      { id: "suave", nome: "Suave (padrão)" },
+      { id: "contato", nome: "Contato" },
+      { id: "dramatica", nome: "Dramática" }
+    ],
+    estilosCard: [
+      { id: "fosco", nome: "Fosco premium" },
+      { id: "vidro", nome: "Vidro (liquid glass)" },
+      { id: "metal", nome: "Metal dourado" },
+      { id: "neon", nome: "Neon" },
+      { id: "papel", nome: "Papel editorial" },
+      { id: "contorno", nome: "Contorno" }
+    ],
+    fontes: [
+      { id: "LiberationSans-Bold", nome: "Liberation Sans Bold (embutida, OFL)",
+        arquivo: "assets/fontes/LiberationSans-Bold.ttf",
+        familiaPrevia: "PixelOrbit Liberation Sans" },
+      { id: "LiberationSerif-Bold", nome: "Liberation Serif Bold (embutida, OFL)",
+        arquivo: "assets/fontes/LiberationSerif-Bold.ttf",
+        familiaPrevia: "PixelOrbit Liberation Serif" },
+      { id: "DejaVuSans-Bold", nome: "DejaVu Sans Bold (embutida, livre)",
+        arquivo: "assets/fontes/DejaVuSans-Bold.ttf",
+        familiaPrevia: "PixelOrbit DejaVu Sans" }
+    ],
+    icones: ["carrossel", "cards", "texto", "finalizar", "atualizar",
+             "correcoes", "fundo", "reflexo", "sombra", "estilo", "fonte",
+             "preset"],
+    presets: [
+      { id: "transparente-limpo", nome: "Transparente limpo",
+        biblioteca: { fundo: "transparente", reflexo: "nenhum",
+                      sombra: "suave", card: "fosco" },
+        estilo: "apple-escuro", fonte: "Arial-BoldMT" },
+      { id: "transparente-neon", nome: "Transparente neon",
+        biblioteca: { fundo: "transparente", reflexo: "brilho",
+                      sombra: "contato", card: "neon" },
+        estilo: "grafite", fonte: "LiberationSans-Bold" },
+      { id: "vidro-limpo", nome: "Vidro limpo",
+        biblioteca: { fundo: "degrade", reflexo: "chao-suave",
+                      sombra: "suave", card: "vidro" },
+        estilo: "apple-escuro", fonte: "LiberationSans-Bold" },
+      { id: "metal-dourado", nome: "Metal dourado",
+        biblioteca: { fundo: "vinheta", reflexo: "espelho",
+                      sombra: "dramatica", card: "metal" },
+        estilo: "areia", fonte: "LiberationSerif-Bold" },
+      { id: "papel-editorial", nome: "Papel editorial",
+        biblioteca: { fundo: "solido", reflexo: "nenhum",
+                      sombra: "contato", card: "papel" },
+        estilo: "areia", fonte: "LiberationSerif-Bold" },
+      { id: "oceano-profundo", nome: "Oceano profundo",
+        biblioteca: { fundo: "aurora", reflexo: "chao-suave",
+                      sombra: "suave", card: "vidro" },
+        estilo: "oceano", fonte: "DejaVuSans-Bold" },
+      { id: "grade-lima", nome: "Grade lima",
+        biblioteca: { fundo: "grade", reflexo: "brilho",
+                      sombra: "contato", card: "contorno" },
+        estilo: "lima", fonte: "DejaVuSans-Bold" }
+    ]
+  };
+  function idBiblioteca(lista, valor, padrao) {
+    for (var i = 0; i < lista.length; i++)
+      if (lista[i].id === valor) return valor;
+    return padrao;
+  }
+  // Normaliza a biblioteca de qualquer origem (painel, preset, sessao
+  // antiga): id desconhecido volta ao padrao, fundo transparente e o
+  // padrao e fundoComp/reflexo/sombra derivam daqui (uma fonte so).
+  function normalizarBiblioteca(bruto, legado) {
+    var b = bruto || {}, l = legado || {};
+    var fundo = idBiblioteca(BIBLIOTECA.fundos, b.fundo,
+      l.fundoComp ? "solido" : "transparente");
+    var reflexo = idBiblioteca(BIBLIOTECA.reflexos, b.reflexo,
+      l.reflexo === true ? "chao-suave" : "nenhum");
+    var sombra = idBiblioteca(BIBLIOTECA.sombras, b.sombra,
+      l.sombra === false ? "nenhuma" : "suave");
+    var card = idBiblioteca(BIBLIOTECA.estilosCard, b.card,
+      idBiblioteca(BIBLIOTECA.estilosCard, l.material, "fosco"));
+    return { fundo: fundo, reflexo: reflexo, sombra: sombra, card: card,
+             fundoComp: fundo !== "transparente",
+             temReflexo: reflexo !== "nenhum",
+             temSombra: sombra !== "nenhuma" };
+  }
+  function inventarioAssets() {
+    return { fundos: BIBLIOTECA.fundos.length,
+             reflexos: BIBLIOTECA.reflexos.length,
+             sombras: BIBLIOTECA.sombras.length,
+             estilosCard: BIBLIOTECA.estilosCard.length,
+             fontes: BIBLIOTECA.fontes.length,
+             icones: BIBLIOTECA.icones.length,
+             presets: BIBLIOTECA.presets.length };
+  }
+  // Conferencia item a item (regra pura; o host le o projeto e alimenta
+  // aqui o espelho da mesma regra): contagem, texto igual, fonte
+  // aplicada, legivel (tamanho/opacidade) e sem espelho (escala
+  // negativa). Item faltando = falha nomeada, nunca sucesso.
+  function avaliarConferencia(itens, esperado) {
+    var falhas = [], textos = 0, fontes = [];
+    itens = itens || [];
+    if (itens.length !== esperado)
+      falhas.push("cards " + itens.length + " de " + esperado);
+    itens.forEach(function (it, i) {
+      var rotulo = "card " + (i + 1);
+      if (!it || !it.temConteudo) { falhas.push(rotulo + " sem conteudo"); return; }
+      if (it.escalaX < 0 || it.escalaY < 0)
+        falhas.push(rotulo + " espelhado (escala negativa)");
+      if (it.textoEsperado) {
+        textos++;
+        if (it.texto !== it.textoEsperado)
+          falhas.push(rotulo + " texto diferente do pedido");
+        if (!it.fonteAplicada) falhas.push(rotulo + " sem fonte aplicada");
+        else if (fontes.indexOf(it.fonteAplicada) < 0)
+          fontes.push(it.fonteAplicada);
+        if (!(it.tamanhoFonte >= 14))
+          falhas.push(rotulo + " texto pequeno demais p/ ler");
+        if (!(it.opacidadeTexto > 0))
+          falhas.push(rotulo + " texto invisivel");
+      }
+    });
+    return { ok: falhas.length === 0, falhas: falhas,
+             cards: itens.length, textosConferidos: textos,
+             fontesAplicadas: fontes, semEspelho: !falhas.some(function (f) {
+               return f.indexOf("espelhado") >= 0; }) };
+  }
+
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.65", notas: [
+      "Agilidade sem fingir: cache de prévia/resultado com estatísticas (resultado em cache sempre reconfere no After antes do Pronto), fila de operações com progresso real e tempo decorrido — cancelar só o que ainda aguarda, porque o After não aceita cancelar no meio; download da atualização em paralelo com cancelar e continuar de onde parou; espera de frames do preview cancelável e continuável sem renderizar de novo.",
+      "Menos problema: todo erro mostra causa provável e conserto com botão de copiar diagnóstico, autoteste na primeira abertura desta versão (e manual em Atualizações), recuperação de estado corrompido aproveitando o que dá (sessão com backup da última boa, presets válidos preservados) e rollback da criação conferido item a item antes de dizer que removeu.",
+      "Qualidade: prévia fiel também no giro/velocidade, preset aprendendo seu estilo só neste computador (só escolhas de modo/formato/estilo, sem mídia nem texto) aplicado em um clique depois de 3 criações, e atalhos de teclado listados em Atualizações > Ajuda."] },
+    { versao: "Alpha 0.64", notas: [
+      "Biblioteca propria dentro do instalador: 6 fundos (transparente e o padrao), 4 reflexos, 4 sombras, 6 estilos de card, 3 fontes livres embutidas, 12 icones e 7 presets proprios de um clique.",
+      "Previa fiel a biblioteca (mesmo fundo/reflexo/sombra/estilo/fonte do motor) e boot leve: galeria, biblioteca, changelog e checagem de atualizacao so carregam quando visiveis/ociosos.",
+      "Sucesso conferido item a item: contagem de cards, texto igual ao pedido, fonte aplicada de verdade, texto legivel e sem espelho; diagnostico completo no painel."] },
     { versao: "Alpha 0.63", notas: [
       "Botao de contato abre de verdade (API certa do CEP).",
       "Atualizador le com teto durante o download e nao declara restaurado sem conferir.",
@@ -596,6 +753,11 @@
         estilo: cfg.estilo, cores: cfg.cores || {},
         handle: textoLimpo(cfg.handle, 60), fonte: cfg.fonte,
         opcoes: cfg.opcoes || {}, premium: cfg.premium || {},
+        biblioteca: normalizarBiblioteca(cfg.biblioteca,
+          { fundoComp: cfg.opcoes && cfg.opcoes.fundoComp,
+            reflexo: cfg.premium && cfg.premium.reflexo,
+            sombra: cfg.premium && cfg.premium.sombra,
+            material: cfg.premium && cfg.premium.material }),
         avancado: cfg.avancado || {}, midiaOpcoes: cfg.midiaOpcoes || {},
         slides: (cfg.slides || []).slice(0, MAX_CARDS).map(function (s) {
           return { kicker: textoLimpo(s.kicker, 80),
@@ -637,26 +799,647 @@
       .slice(0, 4000);
   }
 
-  // Cache LRU simples p/ previa (imagens do Stage / frames do preview).
+  // Cache LRU p/ previa/resultado (0.65: estatisticas reais de
+  // acerto/erro p/ diagnostico; API get/set/limpar/tamanho intacta).
   function criarCache(maxItens) {
-    var mapa = {}, ordem = [];
+    var mapa = {}, ordem = [], acertos = 0, erros = 0, expulsos = 0;
     return {
       get: function (chave) {
-        if (!(chave in mapa)) return undefined;
+        if (!(chave in mapa)) { erros++; return undefined; }
+        acertos++;
         ordem = ordem.filter(function (c) { return c !== chave; });
         ordem.push(chave);
         return mapa[chave];
       },
+      has: function (chave) { return chave in mapa; },
       set: function (chave, valor) {
         if (chave in mapa) ordem = ordem.filter(function (c) { return c !== chave; });
         mapa[chave] = valor; ordem.push(chave);
-        while (ordem.length > (maxItens || 12)) delete mapa[ordem.shift()];
+        while (ordem.length > (maxItens || 12)) {
+          delete mapa[ordem.shift()]; expulsos++;
+        }
       },
       limpar: function () { mapa = {}; ordem = []; },
-      tamanho: function () { return ordem.length; }
+      tamanho: function () { return ordem.length; },
+      stats: function () {
+        return { itens: ordem.length, maxItens: maxItens || 12,
+                 acertos: acertos, erros: erros, expulsos: expulsos };
+      }
     };
   }
 
+
+
+
+  // Assinatura de binario do atualizador por extensao (0.65 corrige a
+  // 0.64: ela exigia assinatura PNG tambem das fontes .ttf e o
+  // download da atualizacao falhava no primeiro .ttf).
+  function assinaturaBinarioValida(rel, bytes) {
+    if (!bytes || bytes.length < 4) return false;
+    var ext = String(rel || "").split(".").pop().toLowerCase();
+    if (ext === "png")
+      return bytes[0] === 0x89 && bytes[1] === 0x50 &&
+             bytes[2] === 0x4e && bytes[3] === 0x47;
+    if (ext === "ttf") {
+      var cabeca = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+      return (bytes[0] === 0 && bytes[1] === 1 && bytes[2] === 0 &&
+              bytes[3] === 0) || cabeca === "OTTO" || cabeca === "true" ||
+             cabeca === "ttcf";
+    }
+    return false;
+  }
+
+  // ---------- 0.65: causa+conserto, recuperacao, fila, estilo, atalhos ----------
+  // Todo codigo de ERROS tem causa provavel + conserto concreto. O
+  // painel mostra os dois junto do erro e no diagnostico copiado;
+  // nada aqui inventa sucesso: conserto e o proximo passo real.
+  var CAUSAS = {
+    HOST_SEM_RESPOSTA: ["O After Effects nao respondeu ao painel (ocupado, modal aberto ou painel fora do AE).",
+      "Feche qualquer janela modal no AE, clique na comp e tente de novo; se repetir, feche e abra o painel."],
+    HOST_RESPOSTA_INVALIDA: ["O motor devolveu algo que o painel nao entende (versao misturada painel/motor).",
+      "Reinstale a mesma versao por cima ou atualize; nao misture arquivos de versoes diferentes."],
+    HOST_INDISPONIVEL: ["O painel nao conseguiu falar com o After Effects.",
+      "Abra o painel dentro do AE (Janela > Extensoes > PixelOrbit) e tente de novo."],
+    HOST_TIMEOUT: ["A operacao passou do prazo de espera; ela pode ter terminado no AE mesmo sem resposta.",
+      "Confira o projeto/comp antes de repetir, para nao duplicar o carrossel."],
+    HOST_ERRO: ["Algo falhou no motor sem codigo especifico.",
+      "Copie o diagnostico (causa, versoes e log vao junto) e tente de novo uma vez."],
+    SEM_CARDS: ["Faltam cards preenchidos para o modo escolhido (anel precisa de pelo menos 3).",
+      "Arraste midias na aba Cards ou use o Exemplo; headline e opcional, midia ou texto conta."],
+    SEM_COMP_ATIVA: ["Nenhuma composicao ativa para receber/ler o carrossel.",
+      "Abra ou crie uma comp no AE e tente de novo."],
+    SEM_SELECAO: ["Camadas selecionadas insuficientes na comp ativa.",
+      "Selecione pelo menos 2 camadas (3 em modo anel) com Ctrl+clique e tente de novo."],
+    SEM_COMP: ["Ainda nao existe carrossel criado nesta sessao do painel.",
+      "Clique em Criar carrossel primeiro; preview/render/remover nascem dele."],
+    SEM_PROJETO: ["Nenhum projeto aberto no After Effects.",
+      "Abra ou crie um projeto (Ctrl+N) e tente de novo."],
+    VERIFICACAO_FALHOU: ["A leitura de volta nao confirmou o resultado item a item.",
+      "Nada foi dado como pronto. Tente de novo; se repetir, copie o diagnostico."],
+    CRIAR_FALHOU: ["A criacao falhou no meio e o rollback foi executado.",
+      "Confira a mensagem: ela diz se o rollback conferiu. Corrija a causa nomeada e tente de novo."],
+    ATUALIZAR_FALHOU: ["Trocar as midias dos cards falhou; o rollback restaura as fontes anteriores.",
+      "Confira os caminhos das midias e tente de novo; a mensagem diz se o rollback conferiu."],
+    NENHUMA_MIDIA_TROCADA: ["Nenhum caminho de midia novo foi aplicado.",
+      "Confira se os arquivos existem nos caminhos dos cards e tente de novo."],
+    RENDER_FALHOU: ["Adicionar as comps a fila de render falhou.",
+      "Confira a fila de render do AE e tente de novo; nada e renderizado sem voce mandar."],
+    PREVIEW_FALHOU: ["Os frames reais do preview nao sairam ou nao puderam ser lidos.",
+      "Confira Preferencias > Scripting e Expressoes (permitir gravar arquivos) e use Continuar/Gerar preview de novo."],
+    EXPORTAR_FALHOU: ["Exportar a ponte 3D falhou.",
+      "Confira a pasta de destino e a permissao de escrita, depois tente de novo."],
+    SELECAO_FALHOU: ["Nao deu para ler a selecao da comp ativa.",
+      "Clique na comp, selecione as camadas e tente de novo."],
+    HOST_SEM_RECURSO: ["Esta versao do After Effects nao tem um recurso que o PixelOrbit usa.",
+      "Atualize o After Effects (2022 ou mais novo) e tente de novo."],
+    HOST_VERSAO_ANTIGA: ["After Effects anterior ao 2022.",
+      "Atualize o After Effects para 2022 ou mais novo; o painel nao cria em versao antiga."],
+    DADOS_INVALIDOS: ["Dados fora do aceito chegaram ao motor (formato, duracao ou cards demais).",
+      "Confira formato/duracao/quantidade de cards (max. 12) e tente de novo."],
+    CANCELADO: ["Voce cancelou no seletor ou na fila antes de comecar.",
+      "Nada foi alterado; e so repetir quando quiser."],
+    NAO_ENCONTRADO: ["A pasta do carrossel criado nao esta mais neste projeto.",
+      "Crie o carrossel de novo neste projeto antes de atualizar/remover."],
+    REMOVER_FALHOU: ["Remover o carrossel criado falhou no meio.",
+      "Confira o projeto (pasta do carrossel) e tente de novo; Ctrl+Z no AE desfaz o ultimo passo."],
+    PRESET_INVALIDO: ["O preset importado/salvo nao passou na validacao (modo ou cards).",
+      "Exporte de novo de um preset bom ou cole o JSON completo; presets validos vizinhos sao preservados."],
+    TRIAL_EXPIRADO: ["O periodo de teste de 90 dias desta variante terminou ou o dado do prazo esta corrompido.",
+      "Use o botao Falar com a gente; o prazo nao reinicia apagando estado."],
+    EXPRESSAO_INVALIDA: ["Uma expressao do carrossel quebrou na conferencia e o Pronto foi barrado.",
+      "Tente de novo; se repetir no mesmo modo, copie o diagnostico nomeando o modo."],
+    CAMADA_SEM_FONTE: ["Camada selecionada sem foto/video (texto, forma, camera, luz ou nulo).",
+      "Desmarque essas camadas e selecione so camadas com foto, video ou comp."],
+    SEM_PERMISSAO_ESCRITA: ["Script sem permissao para gravar arquivo no AE.",
+      "Ligue em Preferencias > Scripting e Expressoes e tente de novo."],
+    EXPORTAR_SEM_PERMISSAO: ["A pasta escolhida nao aceita gravacao.",
+      "Escolha outra pasta (ex.: Documentos) e tente de novo."],
+    EXPORTAR_VERIFICACAO_FALHOU: ["A leitura de volta do arquivo exportado nao conferiu; o original foi mantido.",
+      "Tente de novo; se repetir, copie o diagnostico."],
+    RENDER_VERIFICACAO_FALHOU: ["O arquivo de saida nao foi confirmado na fila de render.",
+      "Confira a fila de render do AE antes de renderizar."],
+    CONTATO_NAO_CONFIGURADO: ["O link de contato ainda nao foi configurado nesta versao.",
+      "Nada para fazer no painel; o botao passa a funcionar quando o link entrar numa atualizacao."],
+    LINK_INVALIDO: ["O link configurado nao e um endereco https valido.",
+      "Atualize o PixelOrbit; se persistir, copie o diagnostico."],
+    LINK_NAO_ABRIU: ["O navegador padrao nao abriu o link.",
+      "Tente de novo; se persistir, copie o diagnostico."],
+    UPDATE_VARIANTE_DIVERGENTE: ["O canal serve outra variante (oficial/teste/betatester) e foi recusado sem alterar nada.",
+      "Instale o pacote da sua variante; a atualizacao nunca converte a variante instalada."],
+    MIDIA_NAO_ENCONTRADA: ["Uma midia nao esta mais no caminho salvo do card.",
+      "Recoloque o arquivo ou troque a midia do card (Buscar) e tente de novo; card numerado nao substitui foto."],
+    MIDIA_SEM_DIMENSAO: ["Uma midia nao tem imagem (audio ou arquivo invalido).",
+      "Troque por foto ou video de verdade e tente de novo."],
+    UPDATE_SEM_MARCADOR_VARIANTE: ["Nao confirmei a variante nos arquivos baixados; nada foi gravado.",
+      "Tente atualizar de novo; se repetir, instale o .zxp da sua variante por cima."],
+    AUTOTESTE_FALHOU: ["Uma checagem interna do painel falhou (detalhe no autoteste em Atualizacoes).",
+      "Copie o diagnostico e reinstale a mesma versao por cima; suas configuracoes ficam."],
+    ESTADO_RECUPERADO: ["Um estado salvo (sessao/presets/log) estava corrompido.",
+      "Ja recuperei o que dava e guardei copia do corrompido; confira cards/presets e siga usando."],
+    OPERACAO_CANCELADA: ["A operacao foi cancelada enquanto ainda aguardava na fila.",
+      "Nada comecou e nada foi alterado; clique de novo quando quiser."],
+    UPDATE_SEM_CANAL: ["Sem internet ou canal de atualizacao fora do ar.",
+      "Confira a internet e tente de novo; nada foi alterado."]
+  };
+  function diagnosticarErro(codigo) {
+    var c = String(codigo || "HOST_ERRO");
+    var par = CAUSAS[c] || CAUSAS.HOST_ERRO;
+    return { codigo: c, causa: par[0], conserto: par[1],
+             mensagem: mensagemErro(c) };
+  }
+
+  // Recuperacao de estado corrompido (0.65): aproveita o que valida,
+  // descarta nomeando o resto. Nunca lanca, nunca apaga o bruto
+  // (quem grava a copia do corrompido e o painel).
+  function corValida(v) { return /^#[0-9a-fA-F]{6}$/.test(String(v || "")); }
+  function numeroEntre(v, min, max, padrao) {
+    var n = Number(v);
+    if (!isFinite(n)) return padrao;
+    return Math.max(min, Math.min(max, n));
+  }
+  function recuperarSessao(bruto) {
+    var descartados = [];
+    if (bruto === null || bruto === undefined || bruto === "")
+      return { ok: false, recuperado: false, config: null,
+               descartados: ["sessao vazia"] };
+    var d = bruto;
+    if (typeof bruto === "string") {
+      try { d = JSON.parse(bruto); }
+      catch (e) {
+        return { ok: false, recuperado: false, config: null,
+                 descartados: ["sessao nao e JSON valido"] };
+      }
+    }
+    if (!d || typeof d !== "object" || Array.isArray(d))
+      return { ok: false, recuperado: false, config: null,
+               descartados: ["sessao nao e um objeto"] };
+    var cfg = {};
+    Object.keys(d).forEach(function (k) { cfg[k] = d[k]; });
+    if (MODOS.indexOf(cfg.modo) < 0) {
+      if (cfg.modo !== undefined) descartados.push("modo desconhecido");
+      cfg.modo = "coverflow";
+    }
+    cfg.titulo = textoLimpo(cfg.titulo || "Carrossel animado", 120);
+    cfg.duracao = numeroEntre(cfg.duracao, 1, 120, 8);
+    cfg.largura = Math.round(numeroEntre(cfg.largura, 64, 7680, 1080));
+    cfg.altura = Math.round(numeroEntre(cfg.altura, 64, 7680, 1350));
+    var cores = (cfg.cores && typeof cfg.cores === "object") ? cfg.cores : {};
+    ["fundo", "texto", "destaque"].forEach(function (k) {
+      if (!corValida(cores[k])) {
+        if (cores[k] !== undefined) descartados.push("cor " + k + " invalida");
+        cores[k] = k === "fundo" ? "#161617" : (k === "texto" ? "#f5f5f7" : "#2997ff");
+      }
+    });
+    cfg.cores = cores;
+    if (!Array.isArray(cfg.slides)) {
+      if (cfg.slides !== undefined) descartados.push("cards nao eram lista");
+      cfg.slides = [];
+    }
+    var slidesBons = [];
+    cfg.slides.slice(0, MAX_CARDS).forEach(function (s, i) {
+      if (!s || typeof s !== "object") {
+        descartados.push("card " + (i + 1) + " invalido"); return;
+      }
+      slidesBons.push(novoSlide({
+        kicker: textoLimpo(s.kicker, 80), headline: textoLimpo(s.headline, 200),
+        sub: textoLimpo(s.sub, 300), tag: textoLimpo(s.tag, 60),
+        imagem: typeof s.imagem === "string" ? s.imagem : "" }));
+    });
+    if (cfg.slides.length > MAX_CARDS)
+      descartados.push((cfg.slides.length - MAX_CARDS) + " card(s) acima do maximo");
+    cfg.slides = slidesBons;
+    if (cfg.cards !== undefined) {
+      descartados.push("campo cards desconhecido");
+      delete cfg.cards;
+    }
+    cfg.biblioteca = normalizarBiblioteca(cfg.biblioteca,
+      { fundoComp: cfg.opcoes && cfg.opcoes.fundoComp,
+        reflexo: cfg.premium && cfg.premium.reflexo,
+        sombra: cfg.premium && cfg.premium.sombra,
+        material: cfg.premium && cfg.premium.material });
+    return { ok: true, recuperado: descartados.length > 0, config: cfg,
+             descartados: descartados };
+  }
+  function recuperarPresets(bruto) {
+    var descartados = 0, lista = bruto;
+    if (typeof bruto === "string") {
+      if (!bruto) return { presets: [], descartados: 0, corrompido: false };
+      try { lista = JSON.parse(bruto); }
+      catch (e) { return { presets: [], descartados: 0, corrompido: true }; }
+    }
+    if (!Array.isArray(lista))
+      return { presets: [], descartados: 0,
+               corrompido: bruto !== null && bruto !== undefined && bruto !== "" };
+    var bons = [];
+    lista.forEach(function (pr) {
+      // Preset salvo pelo painel tem tipo/config; valido entra limpo,
+      // invalido sai sem derrubar os vizinhos.
+      var v = validarPreset(pr);
+      if (v.ok) bons.push(v.preset); else descartados++;
+    });
+    return { presets: bons, descartados: descartados, corrompido: false };
+  }
+  function recuperarLog(bruto) {
+    if (typeof bruto !== "string" || !bruto) return { log: [], corrompido: false };
+    try {
+      var lista = JSON.parse(bruto);
+      if (!Array.isArray(lista)) return { log: [], corrompido: true };
+      return { log: lista.filter(function (x) { return typeof x === "string"; })
+                         .slice(-40), corrompido: false };
+    } catch (e) { return { log: [], corrompido: true }; }
+  }
+
+  // Fila de operacoes (0.65): o motor do AE e sincrono, entao a fila
+  // serializa de verdade e cancelar so vale p/ quem ainda aguarda.
+  // Progresso = contagem real (feitas/aguardando/executando), nunca %.
+  // inventado de operacao que nao reporta etapas.
+  function criarFilaOperacoes() {
+    var itens = [], feitas = 0, canceladas = 0, seq = 0;
+    function achar(id) {
+      for (var i = 0; i < itens.length; i++)
+        if (itens[i].id === id) return itens[i];
+      return null;
+    }
+    return {
+      enfileirar: function (rotulo) {
+        var item = { id: ++seq, rotulo: String(rotulo || "Operacao"),
+                     estado: "aguardando" };
+        itens.push(item);
+        return item;
+      },
+      proxima: function () {
+        for (var i = 0; i < itens.length; i++) {
+          if (itens[i].estado === "executando") return null;
+        }
+        for (var j = 0; j < itens.length; j++) {
+          if (itens[j].estado === "aguardando") {
+            itens[j].estado = "executando";
+            return itens[j];
+          }
+        }
+        return null;
+      },
+      concluir: function (id) {
+        var item = achar(id);
+        if (!item || item.estado !== "executando") return false;
+        item.estado = "concluida"; feitas++;
+        itens = itens.filter(function (x) { return x.estado !== "concluida"; });
+        return true;
+      },
+      cancelar: function (id) {
+        var item = achar(id);
+        // Executando no AE nao cancela: fingir que cancelou e proibido.
+        if (!item || item.estado !== "aguardando") return false;
+        item.estado = "cancelada"; canceladas++;
+        itens = itens.filter(function (x) { return x.id !== id; });
+        return true;
+      },
+      estado: function () {
+        var aguardando = itens.filter(function (x) {
+          return x.estado === "aguardando"; });
+        var executando = itens.filter(function (x) {
+          return x.estado === "executando"; })[0] || null;
+        return { executando: executando, aguardando: aguardando,
+                 feitas: feitas, canceladas: canceladas,
+                 total: feitas + canceladas + itens.length };
+      }
+    };
+  }
+
+  // Estilo aprendido local (0.65): so escolhas enumeradas (modo,
+  // formato, estilo, biblioteca, fonte, animacao), nunca midia, texto
+  // ou caminho. Aprende de criacao conferida; sugere apos 3.
+  var CAMPOS_ESTILO = ["modo", "formato", "estilo", "animacao", "fonte",
+                       "fundo", "reflexo", "sombra", "card"];
+  function estiloDeConfig(cfg) {
+    cfg = cfg || {};
+    var bib = normalizarBiblioteca(cfg.biblioteca,
+      { fundoComp: cfg.opcoes && cfg.opcoes.fundoComp,
+        reflexo: cfg.premium && cfg.premium.reflexo,
+        sombra: cfg.premium && cfg.premium.sombra,
+        material: cfg.premium && cfg.premium.material });
+    return {
+      modo: MODOS.indexOf(cfg.modo) >= 0 ? cfg.modo : "coverflow",
+      formato: (cfg.largura && cfg.altura)
+        ? cfg.largura + "x" + cfg.altura : (cfg.formato || "1080x1350"),
+      estilo: textoLimpo(cfg.estilo || "apple-escuro", 40),
+      animacao: textoLimpo(cfg.animacao || "continuo", 40),
+      fonte: textoLimpo(cfg.fonte || "Arial-BoldMT", 60),
+      fundo: bib.fundo, reflexo: bib.reflexo, sombra: bib.sombra,
+      card: bib.card
+    };
+  }
+  function aprenderEstilo(historico, cfg) {
+    var h = (historico && typeof historico === "object" &&
+             historico.contagens) ? historico : { total: 0, contagens: {} };
+    var escolha = estiloDeConfig(cfg);
+    CAMPOS_ESTILO.forEach(function (campo) {
+      if (!h.contagens[campo]) h.contagens[campo] = {};
+      var valor = escolha[campo];
+      h.contagens[campo][valor] = (h.contagens[campo][valor] || 0) + 1;
+    });
+    h.total = (h.total || 0) + 1;
+    return h;
+  }
+  function sugerirEstilo(historico) {
+    if (!historico || !(historico.total >= 3) || !historico.contagens)
+      return null;
+    var sugestao = { total: historico.total };
+    CAMPOS_ESTILO.forEach(function (campo) {
+      var contagens = historico.contagens[campo] || {};
+      var melhor = null, melhorN = 0;
+      Object.keys(contagens).sort().forEach(function (valor) {
+        if (contagens[valor] > melhorN) {
+          melhor = valor; melhorN = contagens[valor];
+        }
+      });
+      sugestao[campo] = melhor;
+      sugestao[campo + "Vezes"] = melhorN;
+    });
+    return sugestao;
+  }
+
+  // Atalhos (0.65): resolver puro; digitando em campo nao rouba tecla,
+  // exceto Ctrl/Cmd+Enter (criar) e Ctrl/Cmd+S (salvar preset).
+  var ATALHOS = [
+    { teclas: "Ctrl+Enter", acao: "criar", rotulo: "Criar carrossel" },
+    { teclas: "Ctrl+Shift+Enter", acao: "criar-texto", rotulo: "Criar carrossel de texto" },
+    { teclas: "Alt+1 a Alt+6", acao: "aba", rotulo: "Trocar de aba (Carrossel, Cards, Texto 3D, Finalizar, Atualizacoes, Correcoes)" },
+    { teclas: "Ctrl+S", acao: "salvar-preset", rotulo: "Salvar preset com o estilo atual" },
+    { teclas: "Ctrl+Shift+D", acao: "diagnostico", rotulo: "Copiar diagnostico (causa + conserto)" },
+    { teclas: "Ctrl+Shift+P", acao: "preview", rotulo: "Gerar preview animado (ou do cache)" },
+    { teclas: "P", acao: "play-pause", rotulo: "Tocar/pausar a previa (fora de campo de texto)" }
+  ];
+  var ABAS_ATALHO = ["criar", "cards", "texto", "finalizar",
+                     "atualizacoes", "correcoes"];
+  function resolverAtalho(ev, digitando) {
+    if (!ev || !ev.key) return null;
+    var tecla = String(ev.key);
+    var ctrl = !!(ev.ctrlKey || ev.metaKey);
+    if (ctrl && tecla === "Enter")
+      return { acao: ev.shiftKey ? "criar-texto" : "criar" };
+    if (ctrl && !ev.shiftKey && tecla.toLowerCase() === "s")
+      return { acao: "salvar-preset" };
+    if (digitando) return null;
+    if (ctrl && ev.shiftKey && tecla.toLowerCase() === "d")
+      return { acao: "diagnostico" };
+    if (ctrl && ev.shiftKey && tecla.toLowerCase() === "p")
+      return { acao: "preview" };
+    if (ev.altKey && /^[1-6]$/.test(tecla))
+      return { acao: "aba", aba: ABAS_ATALHO[Number(tecla) - 1] };
+    if (!ctrl && !ev.altKey && !ev.shiftKey && tecla.toLowerCase() === "p")
+      return { acao: "play-pause" };
+    return null;
+  }
+
+  // Autoteste puro do dominio (0.65): roda na primeira abertura da
+  // versao e manual; o painel soma storage/host/assets ao resultado.
+  function autotesteDominio() {
+    var checks = [];
+    function checar(id, ok, detalhe) {
+      checks.push({ id: id, ok: !!ok, detalhe: detalhe || "" });
+    }
+    var inv = inventarioAssets();
+    checar("biblioteca", inv.fundos === 6 && inv.presets === 7 &&
+           inv.fontes === 3, inv.fundos + " fundos, " + inv.presets + " presets");
+    checar("padrao-transparente",
+           normalizarBiblioteca({}).fundo === "transparente");
+    var cache = criarCache(2);
+    cache.set("a", 1); cache.set("b", 2); cache.get("a"); cache.set("c", 3);
+    checar("cache-lru", cache.get("b") === undefined &&
+           cache.get("a") === 1 && cache.stats().expulsos === 1);
+    var fila = criarFilaOperacoes();
+    var i1 = fila.enfileirar("um"), i2 = fila.enfileirar("dois");
+    var exec = fila.proxima();
+    checar("fila-cancelar-so-aguardando",
+           exec.id === i1.id && fila.cancelar(i1.id) === false &&
+           fila.cancelar(i2.id) === true && fila.concluir(i1.id) === true);
+    var preset = montarPreset("Autoteste", {
+      modo: "coverflow", slides: [{ headline: "A" }, { headline: "B" }] });
+    checar("preset-roundtrip", validarPreset(preset).ok === true);
+    checar("operacao-id",
+           operacaoId({ modo: "grade" }) === operacaoId({ modo: "grade" }) &&
+           operacaoId({ modo: "grade" }) !== operacaoId({ modo: "slides" }));
+    var rec = recuperarSessao('{"modo":"inventado","slides":[{"headline":"Oi"},7]}');
+    checar("recuperacao-sessao", rec.ok && rec.config.modo === "coverflow" &&
+           rec.config.slides.length === 1 && rec.descartados.length >= 2);
+    checar("causa-conserto-todos-codigos",
+           Object.keys(ERROS).every(function (codigo) {
+             var d = diagnosticarErro(codigo);
+             return d.causa.length > 10 && d.conserto.length > 10;
+           }), Object.keys(ERROS).length + " codigos");
+    var hist = null;
+    for (var n = 0; n < 3; n++)
+      hist = aprenderEstilo(hist, { modo: "orbit", largura: 1080,
+        altura: 1080, biblioteca: { fundo: "transparente" } });
+    var sug = sugerirEstilo(hist);
+    checar("estilo-aprendido", !!sug && sug.modo === "orbit" &&
+           sug.formato === "1080x1080" && sug.total === 3);
+    checar("atalhos", resolverAtalho({ key: "Enter", ctrlKey: true }, true)
+             .acao === "criar" &&
+           resolverAtalho({ key: "p" }, true) === null &&
+           resolverAtalho({ key: "3", altKey: true }, false).aba === "texto");
+    checar("assinatura-binario",
+           assinaturaBinarioValida("a.png", [0x89, 0x50, 0x4e, 0x47]) &&
+           assinaturaBinarioValida("f.ttf", [0, 1, 0, 0]) &&
+           !assinaturaBinarioValida("f.ttf", [0x89, 0x50, 0x4e, 0x47]) &&
+           !assinaturaBinarioValida("a.png", [0, 1, 0, 0]));
+    var relatorio = montarRelatorioErro(
+      { versao: "Alpha 0.65", variante: "oficial", host: "AEFT 25.0 pt_BR",
+        quando: "2026-12-25T00:00:00.000Z" },
+      [{ quando: "2026-12-25T00:00:00.000Z", versao: "0.65.0",
+         variante: "oficial", host: "AEFT 25.0", operacao: "Criar carrossel",
+         etapa: "CARROSSEL_criar", codigo: "PREVIEW_FALHOU",
+         mensagem: "falhou em C:\\Users\\andre\\comp 'Segredo'" }],
+      [{ quando: "2026-12-25T00:00:00.000Z", operacao: "Criar carrossel",
+         ok: false, codigo: "PREVIEW_FALHOU", duracaoMs: 1200 }], "");
+    checar("relatorio-erro-sanitizado",
+           relatorio.indexOf("andre") < 0 &&
+           relatorio.indexOf("Segredo") < 0 &&
+           relatorio.indexOf("Causa provavel") >= 0 &&
+           relatorio.indexOf("Proximo passo") >= 0 &&
+           relatorio.indexOf("Historico") >= 0);
+    var filaDiag = entradaFilaDiagnostico({ codigo: "HOST_ERRO",
+      mensagem: "x", operacao: "Criar", etapa: "host",
+      nomeComp: "Segredo", caminho: "C:\\Users\\andre\\a.aep" });
+    checar("optin-diagnostico",
+           deveEnfileirarDiagnostico("sim") === true &&
+           deveEnfileirarDiagnostico("nao") === false &&
+           deveEnfileirarDiagnostico("") === false &&
+           !("nomeComp" in filaDiag) && !("caminho" in filaDiag) &&
+           filaDiag.estadoEnvio === "aguardando-servidor" &&
+           DIAG_OPTIN_TEXTOS.pt.aceitar === "Aceitar" &&
+           DIAG_OPTIN_TEXTOS.en.recusar === "Refuse");
+    var payloadDiag = montarPayloadDiagnostico(
+      [{ codigo: "HOST_ERRO", mensagem: "x", operacao: "Criar",
+         etapa: "host", nomePessoal: "Segredo" },
+       { codigo: "HOST_ERRO", mensagem: "y", operacao: "Criar",
+         etapa: "host" }],
+      { versao: "0.65.0", variante: "oficial", host: "AEFT 25.0",
+        instalacaoId: "anon-teste", quando: "2026-12-25T00:00:00.000Z" });
+    checar("payload-diagnostico-anonimizado",
+           payloadDiag.contagens.erros === 2 &&
+           payloadDiag.contagens.porCodigo.HOST_ERRO === 2 &&
+           JSON.stringify(payloadDiag).indexOf("Segredo") < 0 &&
+           validarEndpointDiagnostico("").ok === false &&
+           validarEndpointDiagnostico("http://exemplo.invalid/x").ok === false &&
+           validarEndpointDiagnostico("https://exemplo.invalid/x").ok === true &&
+           esperaRetryDiagnostico(0) === 15000 &&
+           esperaRetryDiagnostico(99) === 15 * 60 * 1000);
+    checar("minimo-anel", minimoCards("cilindro") === 3 &&
+           minimoCards("grade") === 2);
+    var falhas = checks.filter(function (c) { return !c.ok; });
+    return { ok: falhas.length === 0, checks: checks,
+             falhas: falhas.map(function (c) { return c.id; }) };
+  }
+
+
+  // Registro de erros p/ trazer depois (0.65): relatorio em texto
+  // puro, sanitizado (sem caminho, sem nome de comp/clipe/camada,
+  // sem conteudo do projeto). Quem grava/copia e o painel, so com
+  // clique da pessoa; nada e enviado automaticamente.
+  function entradaErro(bruta) {
+    bruta = bruta || {};
+    var diag = diagnosticarErro(bruta.codigo);
+    return {
+      quando: textoLimpo(bruta.quando, 40),
+      versao: textoLimpo(bruta.versao, 20),
+      variante: textoLimpo(bruta.variante, 20),
+      host: textoLimpo(bruta.host, 60),
+      operacao: textoLimpo(bruta.operacao || "-", 60),
+      etapa: textoLimpo(bruta.etapa || "-", 60),
+      codigo: diag.codigo,
+      mensagem: sanitizarDiagnostico(bruta.mensagem || diag.mensagem),
+      causa: diag.causa, conserto: diag.conserto
+    };
+  }
+  function montarRelatorioErro(meta, erros, historico, diagnostico) {
+    meta = meta || {};
+    var linhas = [
+      "PixelOrbit - relatorio de erro (gerado so com clique em Exportar)",
+      "Versao: " + textoLimpo(meta.versao, 30) +
+        " | Variante: " + textoLimpo(meta.variante, 20),
+      "Programa: " + textoLimpo(meta.host, 80),
+      "Gerado em: " + textoLimpo(meta.quando, 40),
+      "Sem dados pessoais, sem nomes de comp/clipe/camada, sem caminhos, sem conteudo do projeto.",
+      "",
+      "Historico das ultimas operacoes (sucesso/falha):"
+    ];
+    (historico || []).slice(-20).forEach(function (op) {
+      linhas.push("- " + textoLimpo(op.quando, 40) + " | " +
+        textoLimpo(op.operacao, 60) + " | " + (op.ok ? "sucesso" : "falha") +
+        (op.codigo ? " [" + textoLimpo(op.codigo, 40) + "]" : "") +
+        (op.duracaoMs >= 0 ? " | " + Math.round(op.duracaoMs / 100) / 10 + "s" : ""));
+    });
+    if (!(historico || []).length) linhas.push("- nenhuma operacao registrada");
+    linhas.push("", "Erros registrados (mais recentes por ultimo):");
+    (erros || []).slice(-30).forEach(function (bruta, i) {
+      var e = entradaErro(bruta);
+      linhas.push("", (i + 1) + ") " + e.quando + " [" + e.codigo + "]",
+        "   Versao/variante: " + e.versao + " / " + e.variante +
+          " | Programa: " + e.host,
+        "   Operacao: " + e.operacao + " | Etapa: " + e.etapa,
+        "   Erro: " + e.mensagem,
+        "   Causa provavel: " + e.causa,
+        "   Proximo passo: " + e.conserto);
+    });
+    if (!(erros || []).length) linhas.push("- nenhum erro registrado");
+    if (diagnostico) {
+      linhas.push("", "Diagnostico completo:",
+                  sanitizarDiagnostico(diagnostico));
+    }
+    return sanitizarDiagnostico(linhas.join("\n")).slice(0, 60000);
+  }
+
+
+  // Autorizacao de diagnostico (0.65): opt-in claro PT/EN, recusar
+  // nao trava nada, revogavel. Sem servidor nosso ainda: a fila e
+  // local/offline e o envio e so preparado, nunca fingido. So dado
+  // tecnico do erro entra na fila (plugin, versao, host, operacao,
+  // etapa, erro sanitizado); nunca conteudo do projeto, midia, nome
+  // pessoal ou dado pessoal.
+  var DIAG_OPTIN_TEXTOS = {
+    pt: {
+      titulo: "Autorizar diagnostico tecnico?",
+      texto: "Se algo falhar, o PixelOrbit pode guardar numa fila " +
+        "local (offline, neste computador) so o dado tecnico do erro: " +
+        "plugin, versao, programa, operacao, etapa e a mensagem do " +
+        "erro. Nunca conteudo do projeto, midia, nome de comp/clipe/" +
+        "camada nem dado pessoal. Nesta versao o endpoint de envio " +
+        "ainda nao esta configurado, entao nada e enviado. Se ele " +
+        "for ativado numa atualizacao, so esse dado tecnico sai " +
+        "automaticamente da fila. Voce pode copiar/exportar " +
+        "quando quiser e revogar em Atualizacoes. Recusar nao trava " +
+        "nenhuma funcao.",
+      aceitar: "Aceitar", recusar: "Recusar", idioma: "EN",
+      revogavel: "Autorizacao revogavel em Atualizacoes > Diagnostico."
+    },
+    en: {
+      titulo: "Allow technical diagnostics?",
+      texto: "If something fails, PixelOrbit can keep in a local " +
+        "offline queue (on this computer) only the technical error " +
+        "data: plugin, version, host app, operation, stage and the " +
+        "error message. Never project content, media, comp/clip/layer " +
+        "names or personal data. In this version the sending endpoint " +
+        "is not configured yet, so nothing is sent. If it is enabled " +
+        "in an update, only this technical data leaves the queue " +
+        "automatically. You can copy/export whenever " +
+        "you want and revoke in Updates. Refusing blocks nothing.",
+      aceitar: "Accept", recusar: "Refuse", idioma: "PT",
+      revogavel: "Revocable in Updates > Diagnostics."
+    }
+  };
+  function diagOptinValido(v) { return v === "sim" || v === "nao"; }
+  function deveEnfileirarDiagnostico(optin) { return optin === "sim"; }
+  // Entrada da fila de envio: whitelist de campos tecnicos. Qualquer
+  // campo extra (nome, caminho, conteudo) e descartado aqui.
+  function entradaFilaDiagnostico(bruta) {
+    var e = entradaErro(bruta);
+    return { plugin: "PixelOrbit", quando: e.quando, versao: e.versao,
+             variante: e.variante, host: e.host, operacao: e.operacao,
+             etapa: e.etapa, codigo: e.codigo, mensagem: e.mensagem,
+             causa: e.causa, conserto: e.conserto,
+             estadoEnvio: "aguardando-servidor" };
+  }
+
+
+  // Payload de envio opt-in (0.65): so tecnico anonimizado + contagens
+  // + ID anonimo de instalacao (gerado no aparelho, sem nome/conta).
+  // Endpoint e constante unica no painel (DIAG_ENDPOINT), vazia ate
+  // ativacao; destino simulado nos testes prova payload/fila/retry.
+  function validarEndpointDiagnostico(url) {
+    var u = String(url || "").trim();
+    if (!u) return { ok: false, motivo: "endpoint nao configurado" };
+    if (!/^https:\/\/[^\s]+$/i.test(u))
+      return { ok: false, motivo: "endpoint precisa ser https" };
+    if (/^https:\/\/[^\/]*@/i.test(u))
+      return { ok: false, motivo: "endpoint nao pode levar credencial na URL" };
+    return { ok: true, url: u };
+  }
+  function montarPayloadDiagnostico(fila, meta) {
+    meta = meta || {};
+    var erros = (fila || []).slice(-20).map(entradaFilaDiagnostico);
+    var porCodigo = {};
+    erros.forEach(function (e) {
+      porCodigo[e.codigo] = (porCodigo[e.codigo] || 0) + 1;
+    });
+    return {
+      tipo: "pixelorbit-diagnostico", versaoPayload: 1,
+      plugin: "PixelOrbit",
+      versao: textoLimpo(meta.versao, 20),
+      variante: textoLimpo(meta.variante, 20),
+      host: textoLimpo(meta.host, 60),
+      instalacaoId: textoLimpo(meta.instalacaoId, 64),
+      geradoEm: textoLimpo(meta.quando, 40),
+      contagens: { erros: erros.length, porCodigo: porCodigo },
+      erros: erros
+    };
+  }
+  // Retry com espera crescente e teto (fila offline nao martela rede).
+  function esperaRetryDiagnostico(tentativas) {
+    var n = Math.max(0, Math.min(6, Number(tentativas) || 0));
+    return Math.min(15 * 60 * 1000, 15000 * Math.pow(2, n));
+  }
 
   // Script painel->host seguro (0.63): surrogate solto fazia
   // encodeURIComponent lancar URIError e matar o clique sem status.
@@ -673,6 +1456,9 @@
 
   global.ORBE_DOMAIN = {
     montarScriptHost: montarScriptHost,
+    BIBLIOTECA: BIBLIOTECA, normalizarBiblioteca: normalizarBiblioteca,
+    inventarioAssets: inventarioAssets,
+    avaliarConferencia: avaliarConferencia,
     MAX_CARDS: MAX_CARDS, EXT_FOTO: EXT_FOTO, EXT_VIDEO: EXT_VIDEO,
     TAMANHO_MAX_MIDIA: TAMANHO_MAX_MIDIA, ERROS: ERROS,
     mensagemErro: mensagemErro, normalizarResposta: normalizarResposta,
@@ -692,6 +1478,21 @@
     minimoCards: minimoCards, tamanhoCard: tamanhoCard,
     geometriaCircular: geometriaCircular,
     arquivoAtualizacaoValido: arquivoAtualizacaoValido,
-    listaArquivosAtualizacao: listaArquivosAtualizacao
+    listaArquivosAtualizacao: listaArquivosAtualizacao,
+    diagnosticarErro: diagnosticarErro,
+    recuperarSessao: recuperarSessao, recuperarPresets: recuperarPresets,
+    recuperarLog: recuperarLog, criarFilaOperacoes: criarFilaOperacoes,
+    estiloDeConfig: estiloDeConfig, aprenderEstilo: aprenderEstilo,
+    sugerirEstilo: sugerirEstilo, ATALHOS: ATALHOS,
+    resolverAtalho: resolverAtalho, autotesteDominio: autotesteDominio,
+    assinaturaBinarioValida: assinaturaBinarioValida,
+    entradaErro: entradaErro, montarRelatorioErro: montarRelatorioErro,
+    DIAG_OPTIN_TEXTOS: DIAG_OPTIN_TEXTOS,
+    diagOptinValido: diagOptinValido,
+    deveEnfileirarDiagnostico: deveEnfileirarDiagnostico,
+    entradaFilaDiagnostico: entradaFilaDiagnostico,
+    validarEndpointDiagnostico: validarEndpointDiagnostico,
+    montarPayloadDiagnostico: montarPayloadDiagnostico,
+    esperaRetryDiagnostico: esperaRetryDiagnostico
   };
 })(typeof window !== "undefined" ? window : this);
