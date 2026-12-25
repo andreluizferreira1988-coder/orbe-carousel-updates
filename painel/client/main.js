@@ -1197,7 +1197,7 @@ function coletar() {
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var bib = bibliotecaAtual();
   var cfg = {
-    versao: "0.65.0",
+    versao: "0.66.0",
     biblioteca: { fundo: bib.fundo, reflexo: bib.reflexo,
                   sombra: bib.sombra, card: bib.card },
     modoLeve: !!modoLeve,
@@ -2467,8 +2467,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.65.0";
-var CA_DISPLAY = "Alpha 0.65";
+var CA_VERSION = "0.66.0";
+var CA_DISPLAY = "Alpha 0.66";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 // icon.png entra no atualizador (binario, hash dos bytes): icone novo
 // nao fica preso na instalacao antiga. Arquivo futuro: o canal declara
@@ -3646,6 +3646,9 @@ function init() {
       b.addEventListener("click", function () { mostrarAba(b.dataset.aba); });
     });
     mostrarAba("criar");
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ir-aba]"), function (b) {
+      b.addEventListener("click", function () { mostrarAba(b.dataset.irAba); });
+    });
     // Galeria de modos (21 miniaturas) so quando visivel/ocioso.
     if (typeof IntersectionObserver === "function" && $("galeriaModos")) {
       var obsGaleria = new IntersectionObserver(function (entradas) {

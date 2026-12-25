@@ -10,7 +10,7 @@
   <div class="logo" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="header-text">
     <h1>PixelOrbit <span>Carousel Studio</span></h1>
-    <p>After Effects · Alpha 0.65</p>
+    <p>After Effects · Alpha 0.66</p>
   </div>
   <div class="header-pills">
     <span id="hostStatus" class="pill">…</span>
@@ -25,9 +25,10 @@
   <button type="button" data-aba="criar" role="tab" aria-selected="true" class="ativa"><span aria-hidden="true">○</span>Carrossel</button>
   <button type="button" data-aba="cards" role="tab" aria-selected="false"><span aria-hidden="true">□</span>Cards</button>
   <button type="button" data-aba="texto" role="tab" aria-selected="false"><span aria-hidden="true">T</span>Texto 3D</button>
-  <button type="button" data-aba="finalizar" role="tab" aria-selected="false"><span aria-hidden="true">▶</span>Finalizar</button>
-  <button type="button" data-aba="atualizacoes" role="tab" aria-selected="false"><span aria-hidden="true">↻</span>Atualizações</button>
-  <button type="button" data-aba="correcoes" role="tab" aria-selected="false"><span aria-hidden="true">✓</span>Correções</button>
+  <span class="abas-sep" aria-hidden="true"></span>
+  <button type="button" class="secundaria" data-aba="finalizar" role="tab" aria-selected="false"><span aria-hidden="true">▶</span>Finalizar</button>
+  <button type="button" class="secundaria" data-aba="atualizacoes" role="tab" aria-selected="false"><span aria-hidden="true">↻</span>Atualizações</button>
+  <button type="button" class="secundaria" data-aba="correcoes" role="tab" aria-selected="false"><span aria-hidden="true">✓</span>Correções</button>
 </nav>
 <div id="updateTop" class="update-top" style="display:none">
   <b id="updateTopTitle"></b>
@@ -77,21 +78,33 @@
     <button id="btnOnbOk" class="primary small" type="button">Começar</button>
   </div>
 </div>
+<section class="card simples-card" data-aba="criar">
+  <h2>1 · Suas imagens ou textos</h2>
+  <p class="hint">Escolha as imagens aqui, ou escreva só palavras. Depois confira a prévia e clique em Criar carrossel.</p>
+  <div id="dropMidia" class="drop-midia" tabindex="0" aria-label="Área para arrastar fotos e vídeos">
+    <span class="drop-icone" aria-hidden="true">+</span>
+    <b>Arraste fotos e vídeos para cá</b>
+    <span>Vários de uma vez: a quantidade de arquivos vira a quantidade de cards, sozinha. Soltar aqui substitui o conjunto; soltar sobre um card troca aquele card.</span>
+    <button id="btnBuscarMidias" class="primary small" type="button">Buscar fotos/vídeos</button>
+    <span id="qtdMidias" class="qtd-midias">0 mídias</span>
+  </div>
+  <div class="row simples-acoes">
+    <button type="button" class="ghost" data-ir-aba="cards">Editar textos dos cards</button>
+    <button type="button" class="ghost" data-ir-aba="texto">Só palavras · Texto 3D</button>
+  </div>
+</section>
+
 <section class="card stage-card" data-aba="criar">
   <div class="row between">
-    <h2>Prévia <span class="muted">ao vivo, antes de criar</span></h2>
+    <h2>2 · Prévia <span class="muted">antes de criar</span></h2>
     <span class="row"><span class="checks"><label><input id="optModoLeve" type="checkbox"> Modo leve</label></span><button id="btnStagePlay" class="ghost" type="button" aria-label="Pausar ou tocar a prévia animada">Pausar</button></span>
   </div>
   <canvas id="stage" width="560" height="330" role="img" aria-label="Prévia animada do carrossel"></canvas>
-  <p class="hint" id="stageHint">Seus textos, cores e material animando aqui — nada muda no After Effects até você clicar em criar.</p>
-  <div id="galeriaModos" class="galeria" aria-label="Modos do carrossel com prévia animada"></div>
+  <p class="hint" id="stageHint">É assim que vai nascer. Nada muda no After Effects até você clicar em criar.</p>
 </section>
 
 <section class="card" data-aba="criar">
-  <div class="between row"><h2>Ajustes <span class="muted">modo, formato e estilo</span></h2></div>
-  <label class="fld"><span>Título do carrossel</span>
-    <input id="titulo" type="text" placeholder="Ex.: 5 erros que travam seu alcance">
-  </label>
+  <div class="between row"><h2>3 · Jeito do carrossel</h2></div>
   <label class="fld"><span>Modo do carrossel</span>
     <select id="modo">
       <option value="coverflow">Cover Flow — destaque central estilo Apple</option>
@@ -117,12 +130,6 @@
       <option value="textcarousel">Carrossel de Texto — palavras em anel</option>
     </select>
   </label>
-  <label class="fld"><span>Itens do carrossel</span>
-    <select id="fonteItens">
-      <option value="painel">Cards criados pelo painel (textos abaixo)</option>
-      <option value="selecionadas">Camadas selecionadas na comp ativa do AE</option>
-    </select>
-  </label>
   <div class="grid2">
     <label class="fld"><span>Formato da comp</span>
       <select id="formato">
@@ -143,6 +150,18 @@
       </select>
     </label>
   </div>
+  <details class="ajuste-fino" id="ajusteFino">
+    <summary>Ajuste fino <span class="muted">biblioteca, fundos, reflexos, sombras, estilos, presets e fonte — só se quiser</span></summary>
+    <p class="hint">Recolhido de propósito: o padrão já vem limpo (fundo transparente, sem reflexo). Abra só para mexer.</p>
+  <label class="fld"><span>Título do carrossel</span>
+    <input id="titulo" type="text" placeholder="Ex.: 5 erros que travam seu alcance">
+  </label>
+  <label class="fld"><span>Itens do carrossel</span>
+    <select id="fonteItens">
+      <option value="painel">Cards criados pelo painel (textos abaixo)</option>
+      <option value="selecionadas">Camadas selecionadas na comp ativa do AE</option>
+    </select>
+  </label>
   <div class="grid2">
     <label class="fld"><span>Estilo</span><select id="estilo"></select></label>
     <label class="fld"><span>Movimento</span>
@@ -238,7 +257,7 @@
     </div>
   </details>
 
-  <details open>
+  <details>
     <summary>Visual premium</summary>
     <div class="grid2">
       <label class="fld"><span>Material dos cards</span>
@@ -282,9 +301,7 @@
     <label><input id="optFundoComp" type="checkbox"> Fundo da composição (desligado = transparente)</label>
     <label><input id="optVerso" type="checkbox" checked> Verso dos cards (cilindro/hexágono)</label>
   </div>
-</section>
-
-<section class="card" id="bibliotecaCard" data-aba="criar" aria-labelledby="bibliotecaTitulo">
+<section class="card ajuste-interno" id="bibliotecaCard" data-aba="criar" aria-labelledby="bibliotecaTitulo">
   <h2 id="bibliotecaTitulo">Biblioteca própria <span class="muted">fundos, reflexos, sombras e estilos</span></h2>
   <p class="hint">Tudo dentro do instalador, sem baixar nada: fundo transparente é o padrão e reflexo/sombra funcionam sobre a transparência. A prévia mostra o mesmo que o motor cria.</p>
   <div class="grid2">
@@ -306,7 +323,7 @@
   </details>
 </section>
 
-<section class="card" id="presetsCard" data-aba="criar" aria-labelledby="presetsTitulo">
+<section class="card ajuste-interno" id="presetsCard" data-aba="criar" aria-labelledby="presetsTitulo">
   <h2 id="presetsTitulo">Meus presets</h2>
   <p class="hint">Guarde estilo, modo e textos para reaplicar depois. Exportar não leva caminhos das suas mídias; ao aplicar, as mídias atuais ficam.</p>
   <div class="grid2">
@@ -331,6 +348,11 @@
   <p class="hint" id="meuEstiloInfo">Depois de 3 criações conferidas, o PixelOrbit sugere seu estilo mais usado aqui — só modo, formato e visual, sem mídia nem texto, só neste computador. Aplicar é um clique e não cria nada: confira a prévia e clique em criar.</p>
 </section>
 
+  <h3>Modos com prévia animada</h3>
+  <div id="galeriaModos" class="galeria" aria-label="Modos do carrossel com prévia animada"></div>
+  </details>
+</section>
+
 <section class="card" data-aba="cards">
   <div class="row between">
     <h2>Cards <span id="qtdSlides" class="muted"></span></h2>
@@ -338,13 +360,6 @@
       <button id="btnExemplo" class="ghost" type="button">Exemplo</button>
       <button id="btnAdd" class="ghost" type="button">+ Slide</button>
     </div>
-  </div>
-  <div id="dropMidia" class="drop-midia" tabindex="0" aria-label="Área para arrastar fotos e vídeos">
-    <span class="drop-icone" aria-hidden="true">+</span>
-    <b>Arraste fotos e vídeos para cá</b>
-    <span>Vários de uma vez: a quantidade de arquivos vira a quantidade de cards, sozinha. Soltar aqui substitui o conjunto; soltar sobre um card troca aquele card.</span>
-    <button id="btnBuscarMidias" class="primary small" type="button">Buscar fotos/vídeos</button>
-    <span id="qtdMidias" class="qtd-midias">0 mídias</span>
   </div>
   <div class="grid2">
     <label class="fld"><span>Vídeo no card</span>
@@ -360,7 +375,7 @@
   </div>
   <div id="preview" class="preview" aria-label="Prévia dos slides"></div>
   <div id="slides"></div>
-  <p class="hint">Foto e vídeo misturam no mesmo carrossel (máx. 12 cards). Arraste pelo ↕ para reordenar. Headline é opcional — sem mídia, o card usa número gigante e forma de destaque. No modo “camadas selecionadas”, os textos abaixo são ignorados.</p>
+  <p class="hint">Foto e vídeo misturam no mesmo carrossel (máx. 12 cards). Arraste pelo ↕ para reordenar. Para trocar o conjunto de imagens, volte à tela Carrossel. Headline é opcional — sem mídia, o card usa número gigante e forma de destaque. No modo “camadas selecionadas”, os textos abaixo são ignorados.</p>
 </section>
 
 
@@ -494,7 +509,7 @@
     </div>
   </div>
   <button id="btnCriar" class="primary" type="button" title="Criar carrossel (Ctrl+Enter)">Criar carrossel</button>
-  <p id="status" class="status" role="status" aria-live="polite">Arraste as mídias na aba Cards, ajuste a prévia e clique em criar. Nada é renderizado sem você mandar.</p>
+  <p id="status" class="status" role="status" aria-live="polite">Escolha as imagens, confira a prévia e clique em Criar carrossel.</p>
 </section>
 
 <script src="CSInterface.js"></script>

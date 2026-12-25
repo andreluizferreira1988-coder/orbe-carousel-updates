@@ -417,10 +417,10 @@
          "Use Next/Back, the arrow keys, or Skip tour. Esc skips too."]),
       p("midias", "cards", "#dropMidia",
         ["1 · Traga suas fotos e vídeos",
-         "Na aba Cards, arraste fotos e vídeos para esta área — vários de uma vez, foto e vídeo misturados. Sem arrastar, clique em Buscar fotos/vídeos e selecione os arquivos.",
+         "Na tela principal, arraste fotos e vídeos para esta área — vários de uma vez, foto e vídeo misturados. Sem arrastar, clique em Buscar fotos/vídeos e selecione os arquivos.",
          "Pelo teclado: foque esta área e aperte Enter para abrir o Buscar."],
         ["1 · Bring your photos and videos",
-         "In the Cards tab, drag photos and videos into this area — several at once, photos and videos mixed. Or click Browse photos/videos and pick the files.",
+         "On the main screen, drag photos and videos into this area — several at once, photos and videos mixed. Or click Browse photos/videos and pick the files.",
          "Keyboard: focus this area and press Enter to open the file picker."]),
       p("quantidade", "cards", "#qtdMidias",
         ["2 · A quantidade de cards é automática",
@@ -431,10 +431,10 @@
          "Reorder by dragging each card's ↕ handle."]),
       p("previa", "criar", "#stage",
         ["3 · Confira na prévia",
-         "A prévia central anima o carrossel do jeito que ele vai nascer: modo, formato, cores e material. Troque o modo na galeria abaixo dela. É só prévia — nada muda no After Effects ainda.",
+         "A prévia central anima o carrossel do jeito que ele vai nascer: modo, formato, cores e material. O modo e o formato ficam logo abaixo; o resto está no Ajuste fino recolhido. É só prévia — nada muda no After Effects ainda.",
          "Pausar congela a prévia; Modo leve alivia painéis mais fracos."],
         ["3 · Check the preview",
-         "The central preview animates the carousel exactly as it will be created: mode, format, colors and material. Switch modes in the gallery below it. It is only a preview — nothing changes in After Effects yet.",
+         "The central preview animates the carousel exactly as it will be created: mode, format, colors and material. Mode and format sit right below; everything else is in the collapsed Fine tuning. It is only a preview — nothing changes in After Effects yet.",
          "Pause freezes the preview; Light mode helps weaker machines."]),
       p("headline", "cards", "#slides textarea[data-campo=\"headline\"]",
         ["4 · Headline é opcional",
@@ -464,12 +464,12 @@
         ["7 · Undo is a single Ctrl+Z",
          "The whole creation is one undo group: a single Ctrl+Z (Cmd+Z on Mac) undoes everything. To remove only the carousel later, open this area above Create and use Remove created carousel — the rest of the project stays.",
          "Render, 3D bridge and media update also live here."]),
-      p("presets", "criar", "#presetsCard",
+      p("presets", "criar", "#ajusteFino",
         ["8 · Presets guardam seu estilo",
-         "Meus presets, na aba Carrossel, salva modo, estilo e textos para reaplicar depois — e exporta/importa em JSON para levar a outro computador. Caminhos das suas mídias nunca entram no preset exportado.",
+         "Meus presets, dentro do Ajuste fino recolhido, salva modo, estilo e textos para reaplicar depois — e exporta/importa em JSON para levar a outro computador. Caminhos das suas mídias nunca entram no preset exportado.",
          "Ao aplicar um preset, as mídias atuais ficam onde estão."],
         ["8 · Presets keep your style",
-         "My presets, in the Carousel tab, saves mode, style and text to reapply later — and exports/imports JSON to take to another computer. Your media paths never go into an exported preset.",
+         "My presets, inside the collapsed Fine tuning, saves mode, style and text to reapply later — and exports/imports JSON to take to another computer. Your media paths never go into an exported preset.",
          "Applying a preset keeps your current media in place."]),
       p("ajuda", "atualizacoes", "#atualizacoesCard",
         ["9 · Atualizações, diagnóstico e ajuda",
@@ -488,10 +488,10 @@
            "Your work and presets stay on your computer."])
         : p("pronto", "criar", "#btnCriar",
           ["10 · Pronto: é só criar",
-           "Arraste as mídias na aba Cards, confira a prévia e clique em Criar carrossel. Este tour não aparece de novo — se quiser rever, ele fica em Atualizações > Ajuda.",
+           "Escolha as imagens na tela principal, confira a prévia e clique em Criar carrossel. Este tour não aparece de novo — se quiser rever, ele fica em Atualizações > Ajuda.",
            "Bom carrossel!"],
           ["10 · Ready: just create",
-           "Drag your media in the Cards tab, check the preview and click Create carousel. This tour will not show again — to watch it later, it lives in Updates > Help.",
+           "Pick your images on the main screen, check the preview and click Create carousel. This tour will not show again — to watch it later, it lives in Updates > Help.",
            "Happy carousel!"])
     ];
   }
@@ -645,6 +645,9 @@
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.66", notas: [
+      "Tela simples: escolher imagens ou textos, ver a prévia e clicar em Criar carrossel. Biblioteca, fundos, reflexos, sombras, estilos, presets e fonte foram para o Ajuste fino recolhido, sem poluir a tela — as funções continuam todas lá dentro, com o padrão limpo de sempre (fundo transparente, sem reflexo).",
+      "Abas principais são Carrossel, Cards e Texto 3D; Finalizar, Atualizações e Correções ficam menores embaixo. Nada mudou no motor: mesmo carrossel, mesma conferência item a item."] },
     { versao: "Alpha 0.65", notas: [
       "Agilidade sem fingir: cache de prévia/resultado com estatísticas (resultado em cache sempre reconfere no After antes do Pronto), fila de operações com progresso real e tempo decorrido — cancelar só o que ainda aguarda, porque o After não aceita cancelar no meio; download da atualização em paralelo com cancelar e continuar de onde parou; espera de frames do preview cancelável e continuável sem renderizar de novo.",
       "Menos problema: todo erro mostra causa provável e conserto com botão de copiar diagnóstico, autoteste na primeira abertura desta versão (e manual em Atualizações), recuperação de estado corrompido aproveitando o que dá (sessão com backup da última boa, presets válidos preservados) e rollback da criação conferido item a item antes de dizer que removeu.",

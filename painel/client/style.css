@@ -1,4 +1,4 @@
-/* PixelOrbit — Carousel Studio · Alpha 0.65
+/* PixelOrbit — Carousel Studio · Alpha 0.66
    Tema aprovado 2026-12-21, escurecido na mesma 0.55: fundo #14171C,
    surface #1D2128, surface-2 #232932, inset #0F1216, linha #313844,
    grafite + verde-limão neon (identidade Pixel),
@@ -440,3 +440,15 @@ button{touch-action:manipulation}
 .diag-preview{overscroll-behavior:contain}
 .fila-box .hint{font-variant-numeric:tabular-nums}
 h2{text-wrap:balance}
+
+/* ---------- 0.66: tela simples ---------- */
+.abas-sep{display:block;height:1px;background:var(--line);margin:8px 6px}
+#abas button.secundaria{min-height:42px;font-size:9px;opacity:.82}
+#abas button.secundaria span{font-size:13px}
+.simples-card .hint{margin-bottom:10px}
+.simples-acoes{flex-wrap:wrap;margin-top:10px}
+.simples-acoes button{flex:1 1 140px}
+.ajuste-fino{margin-top:6px;border-top:1px solid var(--line);padding-top:4px}
+.ajuste-fino>summary{font-size:13px;color:var(--txt);padding:10px 2px}
+.card.ajuste-interno{box-shadow:none;background:rgba(15,18,22,.45);margin-top:10px}
+.actions .primary{width:100%;font-size:16px;min-height:56px;padding:15px 18px}
