@@ -1,4 +1,4 @@
-// PixelOrbit Carousel Studio Alpha 0.61 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
+// PixelOrbit Carousel Studio Alpha 0.63 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
 // Plugin separado do PixelFlow. Modos: cilindro, hexagono, linear (Apple),
 // texto3d e slides. Expressoes universais (indice, nao nome localizado).
 // Referencias de comportamento estudadas: tutoriais publicos de carrossel 3D /
@@ -64,6 +64,23 @@ var CARROSSEL = (function () {
             grademorph: "slides", gradeesfera: "circular2d",
             screenwall: "grade", sequenciador: "slides",
             textcarousel: "texto3d" },
+        minimoCards: function (modo) {
+            var m = ORBE_DOMAIN.mapaModos[modo] || modo;
+            return (m === "cilindro" || m === "hexagono" ||
+                    m === "texto3d" || m === "circular2d") ? 3 : 2;
+        },
+        geometriaCircular: function (W, H, cardW, cardH, espacamento) {
+            var menor = Math.min(W, H);
+            var disponivel = menor / 2 - menor * 0.02;
+            var meiaDiagonal = Math.sqrt(cardW * cardW + cardH * cardH) / 2;
+            var raio = menor * 0.30 * (1 + (espacamento || 0));
+            raio = Math.max(disponivel * 0.25,
+                            Math.min(disponivel * 0.68, raio));
+            var escala = (disponivel - raio) / meiaDiagonal;
+            escala = Math.max(0.12, Math.min(1, escala));
+            return { raio: Math.round(raio), escala: escala,
+                     escalaPct: Math.round(escala * 1000) / 10 };
+        },
         tamanhoCard: function (W, H, aspecto) {
             aspecto = aspecto || 0.8;
             var cardH = (W > H ? H * 0.58 : H * 0.5);
@@ -411,6 +428,13 @@ var CARROSSEL = (function () {
         comp.parentFolder = pasta;
         var cores = cfg._cores;
         var item = importar(slide.imagem, pasta, avisos);
+        if (slide.imagem && !item) {
+            throw erro("MIDIA_NAO_ENCONTRADA",
+                "Midia do card " + pad(i + 1) + " nao encontrada no disco: " +
+                caminhoMidiaSistema(slide.imagem) +
+                ". Confira o caminho/troque o arquivo e crie de novo. " +
+                "Nao criei card numerado no lugar da foto; nada foi mantido.");
+        }
         if (item) {
             var layer = comp.layers.add(item);
             layer.name = "MIDIA";
@@ -431,11 +455,16 @@ var CARROSSEL = (function () {
             Math.round(w), Math.round(h), 1, dur, 30);
         comp.parentFolder = pasta;
         var temMidia = !!slide.imagem;
-        var lumTexto = 0.2126 * cores.texto[0] + 0.7152 * cores.texto[1] + 0.0722 * cores.texto[2];
-        var corTexto = temMidia ? [1, 1, 1] : (lumTexto > 0.6 ? [0.11, 0.11, 0.12] : cores.texto);
+        // Card claro nao ignora cores.fundo: a base e o fundo escolhido
+        // (claro ou escuro) com um toque do destaque, alternando leve.
+        var corFundoCard = mix(cores.fundo, cores.destaque, i % 2 ? 0.14 : 0.07);
+        var lumCard = 0.2126 * corFundoCard[0] + 0.7152 * corFundoCard[1] +
+                      0.0722 * corFundoCard[2];
+        var corTexto = temMidia ? [1, 1, 1] :
+            (lumCard > 0.6 ? [0.11, 0.11, 0.12] : [0.98, 0.98, 0.98]);
         if (!op.transparente) {
             forma(comp, "Fundo card", "retangulo", w, h, Math.min(42, w * 0.06),
-                  i % 2 ? mix([1, 1, 1], cores.destaque, 0.14) : mix([1, 1, 1], cores.destaque, 0.07), 100, w / 2, h / 2);
+                  corFundoCard, 100, w / 2, h / 2);
             var midia = criarMidia(cfg, slide, i, w, h, dur, pasta, avisos);
             var camadaMidia = comp.layers.add(midia);
             camadaMidia.name = "Midia do card";
@@ -499,7 +528,13 @@ var CARROSSEL = (function () {
             if (op.animar) animarEntrada(kick, cfg.animacao, 0.05, dur, false);
         }
         var tamHead = clamp(w * 0.16 - String(slide.headline || "").length * w * 0.0016, w * 0.07, w * 0.17);
-        if (op.transparente) tamHead = w * 0.15;
+        if (op.transparente) {
+            // Palavra longa encolhe p/ caber na caixa (0,62 ~ largura
+            // media do glifo bold); curta mantem o tamanho de impacto.
+            var lenPalavra = Math.max(1, String(slide.headline || "").length);
+            tamHead = clamp((w - margem * 2) / (lenPalavra * 0.62),
+                            w * 0.045, w * 0.15);
+        }
         var head = comTextos && slide.headline ? textoCaixa(comp, "Headline", slide.headline || "", margem, baseY + h * 0.035,
             w - margem * 2, h * 0.3, cfg, tamHead, corTexto,
             op.transparente ? ParagraphJustification.CENTER_JUSTIFY : ParagraphJustification.LEFT_JUSTIFY) : null;
@@ -551,13 +586,13 @@ var CARROSSEL = (function () {
         var solid = comp.layers.addSolid(cores.fundo, "Fundo", W, H, 1, comp.duration);
         var glow = forma(comp, "Brilho destaque", "elipse", W * 1.15, W * 1.15, 0,
                          cores.destaque, 20, W * 0.85, H * 0.08);
-        try {
+        if (!cfg.modoLeve) try {
             var blur = glow.layer.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");
             blur.property(1).setValue(180);
         } catch (e) {}
         var glow2 = forma(comp, "Brilho 2", "elipse", W * 0.9, W * 0.9, 0,
                           mix(cores.destaque, cores.fundo, 0.4), 16, W * 0.05, H * 0.95);
-        try {
+        if (!cfg.modoLeve) try {
             var blur2 = glow2.layer.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");
             blur2.property(1).setValue(200);
         } catch (e2) {}
@@ -607,6 +642,17 @@ var CARROSSEL = (function () {
     // ---------- Alpha 0.3: visual premium ----------
     function premium(cfg) {
         var p = (cfg && cfg.premium) || {};
+        // Modo leve de verdade (0.62): premium inteiro fora do motor
+        // (material/luz/sombra/reflexo/DOF/motion blur/grao/espessura/
+        // camera viva/entrada), nao so grao/camera/blur. O padrao do
+        // painel continua premium; leve e escolha p/ PC fraco.
+        if (cfg && cfg.modoLeve) {
+            return { ativo: false, material: p.material || "fosco",
+                render3d: "classico", sombra: false, reflexo: false,
+                dof: false, motionBlur: false, grao: false,
+                curvatura: 0, espessura: false, cameraViva: false,
+                entrada: false };
+        }
         return {
             ativo: p.ativo !== false, material: p.material || "fosco",
             render3d: p.render3d || "classico",
@@ -760,9 +806,13 @@ var CARROSSEL = (function () {
     function tamanhoCard(cfg) {
         return ORBE_DOMAIN.tamanhoCard(cfg.largura, cfg.altura, cfg.cardAspecto);
     }
-    function controlesComuns(controle, cfg) {
+    function controlesComuns(controle, cfg, escalaPadrao) {
         var av = cfg.avancado || {};
-        slider(controle, "EscalaGlobal", av.escalaGlobal == null ? 100 : av.escalaGlobal);
+        // escalaPadrao: 100% do painel vira a escala que cabe (circular);
+        // usuario em 50% fica com metade dela, em 150% com 1,5x.
+        slider(controle, "EscalaGlobal",
+               (av.escalaGlobal == null ? 100 : av.escalaGlobal) *
+               (escalaPadrao == null ? 1 : escalaPadrao / 100));
         slider(controle, "EscalaFundo", av.escalaFundo == null ? 90 : av.escalaFundo);
         slider(controle, "OpacidadeFundo", av.opacidadeFundo == null ? 35 : av.opacidadeFundo);
         slider(controle, "Expoente", 1);
@@ -864,8 +914,15 @@ var CARROSSEL = (function () {
             var camadas = [{ item: itens[i], verso: false }];
             if (verso) camadas.push({ item: { comp: verso }, verso: true });
             for (v = 0; v < camadas.length; v++) {
-                var rig; try { rig = camadaRig(comp, camadas[v].item,
-                    (camadas[v].verso ? "Verso " : "Card ") + pad(i + 1), true, cfg, dur); } catch (eRig) { continue; }
+                var rig;
+                try { rig = camadaRig(comp, camadas[v].item,
+                    (camadas[v].verso ? "Verso " : "Card ") + pad(i + 1), true, cfg, dur); }
+                catch (eRig) {
+                    throw erro("CRIAR_FALHOU",
+                        "Falhou ao montar o card " + pad(i + 1) + " de " + n +
+                        " no anel (" + String(eRig && eRig.message || eRig) +
+                        "). Nada foi mantido; tente de novo.");
+                }
                 if (premium(cfg).ativo) {
                     tentar(function () { material3D(rig, cfg); });
                     tentar(function () { blurVelocidade(cfg, rig, "Rotacao", 26); });
@@ -919,6 +976,7 @@ var CARROSSEL = (function () {
         }
         try { pRot = controle.property('ADBE Effect Parade').property('Rotacao').property(1); } catch (eR) {}
         keyframesGiro(cfg, pRot, dur, n, 360, -1);
+        conferirCards(comp, n, "anel");
         try { comp.openInViewer(); } catch (e2) {}
         return comp;
     }
@@ -938,6 +996,8 @@ var CARROSSEL = (function () {
         controlesComuns(controle, cfg);
         var camera = comp.layers.addCamera("Camera Carrossel", [W / 2, H / 2]);
         prop(camera, "ADBE Position").setValue([W / 2, H / 2, -Math.max(W, H) * 1.9]);
+        tentar(function () { camera.property("ADBE Camera Options Group")
+            .property("ADBE Camera Zoom").setValue(Math.max(W, H) * 1.25); });
         try { prop(camera, "ADBE Anchor Point").setValue([W / 2, H / 2, 0]); } catch (e) {}
         if (!compExistente) {
             tentar(function () { luzesPremium(cfg, comp, W, H, dur, Math.max(W, H) * 0.4); });
@@ -981,6 +1041,7 @@ var CARROSSEL = (function () {
         }
         try { pDesl = controle.property("ADBE Effect Parade").property("Deslocamento").property(1); } catch (eR3) {}
         keyframesGiro(cfg, pDesl, dur, n, total, -1);
+        conferirCards(comp, n, "linear");
         try { comp.openInViewer(); } catch (e2) {}
         return comp;
     }
@@ -988,7 +1049,10 @@ var CARROSSEL = (function () {
         var comp = compAlvo(cfg, pasta, compExistente);
         var W = comp.width, H = comp.height, dur = duracaoAlvo(cfg, comp, compExistente);
         var n = itens.length;
-        var raio = Math.min(W, H) * 0.34 * (1 + (cfg.espacamento || 0));
+        var tamCirc = tamanhoCard(cfg);
+        var geoCirc = ORBE_DOMAIN.geometriaCircular(
+            W, H, tamCirc.w, tamCirc.h, cfg.espacamento || 0);
+        var raio = geoCirc.raio;
         var av = cfg.avancado || {};
         var inicio = av.inicioPct == null ? 0 : av.inicioPct;
         var fim = av.fimPct == null ? 100 : av.fimPct;
@@ -999,7 +1063,7 @@ var CARROSSEL = (function () {
         var pRot = slider(controle, "Rotacao", 0);
         slider(controle, "Inicio", inicio);
         slider(controle, "Fim", fim);
-        controlesComuns(controle, cfg);
+        controlesComuns(controle, cfg, geoCirc.escalaPct);
         var denom = (fim - inicio >= 99) ? n : Math.max(1, n - 1);
         for (var i = 0; i < n; i++) {
             var rig = camadaRig(comp, itens[i], "Card " + pad(i + 1), false, cfg, dur);
@@ -1017,6 +1081,7 @@ var CARROSSEL = (function () {
         }
         try { pRot = controle.property('ADBE Effect Parade').property('Rotacao').property(1); } catch (eR2) {}
         keyframesGiro(cfg, pRot, dur, n, 360, 1);
+        conferirCards(comp, n, "circular 2D");
         try { comp.openInViewer(); } catch (e) {}
         return comp;
     }
@@ -1073,6 +1138,7 @@ var CARROSSEL = (function () {
         }
         try { pProg = controle.property("ADBE Effect Parade").property("Progresso").property(1); } catch (eR4) {}
         keyframesGiro(cfg, pProg, dur, n, 1, 1);
+        conferirCards(comp, n, "caminho");
         try { comp.openInViewer(); } catch (e) {}
         return comp;
     }
@@ -1111,13 +1177,144 @@ var CARROSSEL = (function () {
                 "clamp((time-atraso)/0.45,0,1)*100;", "opacidade do card");
             if (premium(cfg).ativo) tentar(function () { material3D(rig, cfg); });
         }
+        conferirCards(comp, n, "grade");
         try { comp.openInViewer(); } catch (e) {}
         return comp;
     }
     // Camadas selecionadas: precompa cada uma num card do tamanho certo
     // (encaixe cover) e monta o carrossel numa comp nova. Evita rigar camada
     // crua gigante (foto HEIC 4K) na comp ativa, que quebrava no AE novo.
-    function precompSelecionadas(cfg, sel, pasta, avisos) {
+    // Selecionada nao e so a fonte crua: trim/transform/mascara/efeitos/
+    // time-remap da camada dele entram no card quando viavel; o que nao
+    // der e NOMEADO no aviso, nunca perdido calado. cfg entra no encaixar
+    // (audio do video e cortar/loop/congelar valem igual ao painel).
+    function preservarSelecionada(origem, nova, cfg, compAtiva, avisos) {
+        var preservados = [], naoPreservados = [];
+        function tentarPreservar(rotulo, fn) {
+            try { if (fn() !== false) preservados.push(rotulo); }
+            catch (eP) { naoPreservados.push(rotulo); }
+        }
+        // Trim: frame da fonte no inPoint vira o tempo zero do card.
+        tentarPreservar("trim (in/out)", function () {
+            var durTrim = (origem.outPoint || 0) - (origem.inPoint || 0);
+            nova.startTime = (origem.startTime || 0) - (origem.inPoint || 0);
+            nova.inPoint = 0;
+            nova.outPoint = durTrim > 0 ? Math.min(cfg.duracao, durTrim)
+                                        : cfg.duracao;
+        });
+        // Transform relativo: escala/rotacao/opacidade da camada dele
+        // multiplicam o encaixe cover; posicao desloca do centro na
+        // mesma proporcao comp dele -> card.
+        tentarPreservar("transform", function () {
+            var tam = tamanhoCard(cfg);
+            var escAtual = prop(nova, "ADBE Scale").value;
+            var escOrigem = prop(origem, "ADBE Scale").value;
+            prop(nova, "ADBE Scale").setValue([
+                escAtual[0] * (escOrigem[0] == null ? 100 : escOrigem[0]) / 100,
+                escAtual[1] * (escOrigem[1] == null ? 100 : escOrigem[1]) / 100]);
+            var posOrigem = prop(origem, "ADBE Position").value;
+            var fx = compAtiva && compAtiva.width ? tam.w / compAtiva.width : 1;
+            var fy = compAtiva && compAtiva.height ? tam.h / compAtiva.height : 1;
+            prop(nova, "ADBE Position").setValue([
+                tam.w / 2 + (posOrigem[0] - (compAtiva ? compAtiva.width / 2 : posOrigem[0])) * fx,
+                tam.h / 2 + (posOrigem[1] - (compAtiva ? compAtiva.height / 2 : posOrigem[1])) * fy]);
+            try { prop(nova, "ADBE Rotate Z").setValue(
+                prop(origem, "ADBE Rotate Z").value || 0); } catch (eRz) {}
+            try { prop(nova, "ADBE Opacity").setValue(
+                prop(origem, "ADBE Opacity").value); } catch (eOp) {}
+            try { nova.blendingMode = origem.blendingMode; } catch (eBl) {}
+            // Expressoes de transform copiadas quando existem.
+            var nomesExpr = ["ADBE Position", "ADBE Scale", "ADBE Rotate Z",
+                             "ADBE Opacity"];
+            for (var ei = 0; ei < nomesExpr.length; ei++) {
+                try {
+                    var po = prop(origem, nomesExpr[ei]);
+                    if (po.expressionEnabled && po.expression) {
+                        setExpression(prop(nova, nomesExpr[ei]), po.expression,
+                                      "expressao copiada de " + origem.name);
+                    }
+                } catch (eExpr) { naoPreservados.push("expressao " + nomesExpr[ei]); }
+            }
+        });
+        // Mascara(s): caminho/feather/opacidade/modo por indice.
+        tentarPreservar("mascara", function () {
+            var parade = origem.property("ADBE Mask Parade");
+            var total = parade ? (parade.numProperties || 0) : 0;
+            if (!total) return false;
+            for (var mi = 1; mi <= total; mi++) {
+                var mascara = parade.property(mi);
+                var novaMascara = nova.property("ADBE Mask Parade")
+                                      .addProperty("ADBE Mask Atom");
+                try { novaMascara.name = mascara.name; } catch (eNm) {}
+                var campos = ["ADBE Mask Shape", "ADBE Mask Feather",
+                              "ADBE Mask Opacity", "ADBE Mask Expansion"];
+                for (var ci = 0; ci < campos.length; ci++) {
+                    try { novaMascara.property(campos[ci])
+                        .setValue(mascara.property(campos[ci]).value); }
+                    catch (eCampo) {}
+                }
+                try { novaMascara.maskMode = mascara.maskMode; } catch (eMm) {}
+                try { novaMascara.inverted = mascara.inverted; } catch (eInv) {}
+            }
+        });
+        // Efeitos: matchName + valores estaticos (keyframe/expressao de
+        // efeito nao copiam: nomeado).
+        tentarPreservar("efeitos", function () {
+            var paradeFx = origem.property("ADBE Effect Parade");
+            var totalFx = paradeFx ? (paradeFx.numProperties || 0) : 0;
+            var copiados = 0;
+            for (var fi = 1; fi <= totalFx; fi++) {
+                var efeitoOrigem = paradeFx.property(fi);
+                if (!efeitoOrigem || !efeitoOrigem.matchName) continue;
+                var efeitoNovo = nova.property("ADBE Effect Parade")
+                                     .addProperty(efeitoOrigem.matchName);
+                try { efeitoNovo.name = efeitoOrigem.name; } catch (eFn) {}
+                for (var pi = 1; pi <= (efeitoOrigem.numProperties || 0); pi++) {
+                    try {
+                        var propOrigem = efeitoOrigem.property(pi);
+                        if (propOrigem && propOrigem.value !== undefined &&
+                            !propOrigem.numKeys) {
+                            efeitoNovo.property(pi).setValue(propOrigem.value);
+                        } else if (propOrigem && propOrigem.numKeys) {
+                            naoPreservados.push("keyframes do efeito " +
+                                                efeitoOrigem.name);
+                        }
+                    } catch (ePropFx) {}
+                }
+                copiados++;
+            }
+            if (!copiados) return false;
+        });
+        // Time-remap: expressao copiada; keyframes copiados tempo/valor.
+        tentarPreservar("time-remap", function () {
+            if (!origem.timeRemapEnabled) return false;
+            nova.timeRemapEnabled = true;
+            var remapOrigem = origem.property("ADBE Time Remapping");
+            var remapNovo = nova.property("ADBE Time Remapping");
+            if (remapOrigem.expressionEnabled && remapOrigem.expression) {
+                setExpression(remapNovo, remapOrigem.expression,
+                              "time-remap de " + origem.name);
+            }
+            for (var ki = 1; ki <= (remapOrigem.numKeys || 0); ki++) {
+                remapNovo.setValueAtTime(
+                    Math.max(0, remapOrigem.keyTime(ki) - (origem.inPoint || 0)),
+                    remapOrigem.keyValue(ki));
+            }
+        });
+        try { if (origem.parent) naoPreservados.push("parent (camada pai)"); }
+        catch (ePar) {}
+        try { if (origem.trackMatteType) naoPreservados.push("track matte"); }
+        catch (eTm) {}
+        try { if (origem.adjustmentLayer) naoPreservados.push("camada de ajuste"); }
+        catch (eAdj) {}
+        if (preservados.length || naoPreservados.length) {
+            avisos.push("Camada '" + origem.name + "': preservei " +
+                (preservados.join(", ") || "a fonte") +
+                (naoPreservados.length
+                    ? "; nao preservei: " + naoPreservados.join(", ") : "") + ".");
+        }
+    }
+    function precompSelecionadas(cfg, sel, pasta, avisos, compAtiva) {
         var tam = tamanhoCard(cfg), itens = [];
         for (var i = 0; i < sel.length; i++) {
             var camada = sel[i];
@@ -1128,7 +1325,8 @@ var CARROSSEL = (function () {
             if (camada.source) {
                 var nova = comp.layers.add(camada.source);
                 nova.name = camada.name;
-                encaixar(nova, camada.source, tam.w, tam.h, tam.w / 2, tam.h / 2, cfg.duracao);
+                encaixar(nova, camada.source, tam.w, tam.h, tam.w / 2, tam.h / 2, cfg.duracao, cfg);
+                preservarSelecionada(camada, nova, cfg, compAtiva, avisos);
             } else {
                 // O preflight em criar() ja recusa; aqui e defesa em
                 // profundidade, nunca card de cor fingindo ser foto.
@@ -1199,8 +1397,10 @@ var CARROSSEL = (function () {
     var passoAtual = "inicio";
     // Marcador de identidade na pasta criada: reaplicar o mesmo conteudo
     // nao duplica; Remover acha exatamente o que esta operacao criou.
-    function marcador(operacaoId, renderComps) {
-        return "ORBE_ID=" + operacaoId + ";ORBE_COMPS=" + (renderComps || []).join("|");
+    function marcador(operacaoId, renderComps, cards) {
+        return "ORBE_ID=" + operacaoId + ";ORBE_COMPS=" +
+            (renderComps || []).join("|") +
+            (cards ? ";ORBE_CARDS=" + cards : "");
     }
     function acharPorOperacao(operacaoId) {
         if (!operacaoId) return null;
@@ -1229,10 +1429,117 @@ var CARROSSEL = (function () {
         }
         return saida;
     }
+    function contarCards(comp) {
+        var total = 0, li;
+        if (!comp || !comp.numLayers) return 0;
+        for (li = 1; li <= comp.numLayers; li++) {
+            if (/^Card \d/.test(comp.layer(li).name)) total++;
+        }
+        return total;
+    }
+    // Contrato de saida: cards criados == cards pedidos, nomeado.
+    // Comp com camada qualquer (CONTROLE/camera) nao e sucesso.
+    function conferirCards(comp, esperado, contexto) {
+        var criados = contarCards(comp);
+        if (criados !== esperado) {
+            throw erro("VERIFICACAO_FALHOU",
+                "Conferencia falhou em " + contexto + ": pedi " + esperado +
+                " card(s) e confirmei " + criados + " na comp '" +
+                (comp && comp.name) + "'. Nada foi dado como pronto.");
+        }
+        return criados;
+    }
+    function acharNaPastaRecursivo(pasta, nome) {
+        var todos = descendentes(pasta, []), i;
+        for (i = 0; i < todos.length; i++) {
+            if (todos[i].name === nome) return todos[i];
+        }
+        return null;
+    }
+    // Reaplicar "conferido" confere o conteudo, nao so expressao/camada
+    // qualquer: comp de render dentro da pasta, contagem de cards,
+    // fonte de cada card e midia pedida presente com arquivo no disco.
+    function conferirExistente(pasta, cfg, compsMarcador) {
+        var modo = ORBE_DOMAIN.mapaModos[cfg.modo] || cfg.modo;
+        var esperado = 0;
+        var mCards = String(pasta.comment || "").match(/ORBE_CARDS=(\d+)/);
+        if (mCards) esperado = parseInt(mCards[1], 10);
+        else if (cfg.slides && cfg.slides.length) esperado = cfg.slides.length;
+        var falhas = [], ci, comp;
+        if (!compsMarcador.length) falhas.push("marcador sem comp de render");
+        for (ci = 0; ci < compsMarcador.length; ci++) {
+            comp = acharNaPastaRecursivo(pasta, compsMarcador[ci]);
+            if (!comp || !(comp instanceof CompItem)) {
+                falhas.push("comp '" + compsMarcador[ci] + "' nao esta na pasta do carrossel");
+                continue;
+            }
+            if (!comp.numLayers) falhas.push("comp '" + comp.name + "' vazia");
+            conferirExpressoesDaComp(comp);
+            if (modo !== "slides" && ci === 0 && esperado > 0) {
+                var criados = contarCards(comp);
+                if (criados !== esperado) {
+                    falhas.push("cards " + criados + " de " + esperado +
+                                " na comp '" + comp.name + "'");
+                }
+                for (var li = 1; li <= comp.numLayers; li++) {
+                    var camada = comp.layer(li);
+                    if (/^Card \d/.test(camada.name) &&
+                        (!camada.source ||
+                         (camada.source instanceof CompItem &&
+                          !camada.source.numLayers))) {
+                        falhas.push("card '" + camada.name + "' sem conteudo");
+                    }
+                }
+            }
+        }
+        if (modo === "slides" && esperado > 0 &&
+            compsMarcador.length !== esperado) {
+            falhas.push("slides " + compsMarcador.length + " de " + esperado);
+        }
+        // Midia pedida no painel tem de existir na comp Midia NN com
+        // arquivo presente; card numerado no lugar nao confere.
+        if (cfg.fonteItens !== "selecionadas" && modo !== "texto3d" &&
+            cfg.slides) {
+            for (var si = 0; si < cfg.slides.length; si++) {
+                if (!cfg.slides[si].imagem) continue;
+                var midia = acharNaPastaRecursivo(pasta, "Midia " + pad(si + 1));
+                if (!midia || !(midia instanceof CompItem) || !midia.numLayers) {
+                    falhas.push("Midia " + pad(si + 1) + " ausente/vazia");
+                    continue;
+                }
+                var achouFonte = false;
+                for (var mi = 1; mi <= midia.numLayers; mi++) {
+                    var camadaMidia = midia.layer(mi);
+                    if (camadaMidia.name === "MIDIA" && camadaMidia.source) {
+                        achouFonte = true;
+                        try {
+                            if (camadaMidia.source.file &&
+                                camadaMidia.source.file.exists === false) {
+                                falhas.push("arquivo da Midia " + pad(si + 1) +
+                                            " sumiu do disco");
+                            }
+                        } catch (eArquivo) {}
+                    }
+                }
+                if (!achouFonte) {
+                    falhas.push("Midia " + pad(si + 1) + " sem camada MIDIA com fonte");
+                }
+            }
+        }
+        if (falhas.length) {
+            throw erro("VERIFICACAO_FALHOU",
+                "Esse carrossel ja existia, mas nao conferiu: " +
+                falhas.join("; ") + ". Remova o carrossel criado e crie " +
+                "de novo; nao dei como pronto.");
+        }
+        return { conferidas: compsMarcador.length, cards: esperado };
+    }
     function remover(json) {
         var dados = parse(json);
-        var pasta = acharPorOperacao(dados.operacaoId) ||
-            (dados.pasta ? acharItem(dados.pasta) : null);
+        // operacaoId manda: com id, nunca cair no nome da pasta (homonima
+        // de outro carrossel nao pode ser apagada no lugar).
+        var pasta = dados.operacaoId ? acharPorOperacao(dados.operacaoId)
+                                     : (dados.pasta ? acharItem(dados.pasta) : null);
         if (!pasta) {
             throw erro("NAO_ENCONTRADO",
                 "Nao encontrei o carrossel criado neste projeto. Ele pode ja ter sido removido.");
@@ -1241,47 +1548,95 @@ var CARROSSEL = (function () {
         var conjunto = [], i, j, k;
         for (i = 0; i < itens.length; i++) conjunto.push(itens[i]);
         conjunto.push(pasta);
+        function estaNoConjunto(item) {
+            for (var ci = 0; ci < conjunto.length; ci++) {
+                if (conjunto[ci] === item) return true;
+            }
+            return false;
+        }
+        // Reaproveitamento do usuario fora do carrossel nao some junto:
+        // camada dele (nome diferente do "ORBE - ..." que o plugin pos
+        // na comp dele) apontando p/ comp do carrossel BLOQUEIA a
+        // remocao nomeando onde esta; footage importada reusada fica
+        // no projeto (sai da pasta) e o resto e removido.
+        var reusosComp = [], footageReusada = [];
+        for (i = 1; i <= app.project.numItems; i++) {
+            var compExt = app.project.item(i);
+            if (!(compExt instanceof CompItem) || estaNoConjunto(compExt)) continue;
+            for (j = 1; j <= compExt.numLayers; j++) {
+                var camadaExt = compExt.layer(j);
+                if (!camadaExt.source || !estaNoConjunto(camadaExt.source)) continue;
+                if (String(camadaExt.name).indexOf("ORBE - ") === 0) continue;
+                if (camadaExt.source instanceof CompItem) {
+                    reusosComp.push("'" + camadaExt.name + "' na comp '" +
+                                    compExt.name + "'");
+                } else {
+                    var jaListada = false;
+                    for (k = 0; k < footageReusada.length; k++) {
+                        if (footageReusada[k] === camadaExt.source) jaListada = true;
+                    }
+                    if (!jaListada) footageReusada.push(camadaExt.source);
+                }
+            }
+        }
+        if (reusosComp.length) {
+            throw erro("REMOVER_REUSO_USUARIO",
+                "Nao removi nada: voce reaproveitou comp(s) deste carrossel " +
+                "fora dele em " + reusosComp.join(", ") + ". Apague ou " +
+                "precomponha essas camadas primeiro e remova de novo; " +
+                "seu reaproveitamento nao foi tocado.");
+        }
         app.beginUndoGroup("PixelOrbit: Remover carrossel");
         try {
-            // Camadas em outras comps que apontam p/ comps do ORBE saem junto
-            // (ex.: a camada na comp do usuario no modo selecionadas).
+            // So a camada que o plugin pos na comp dele sai junto.
             for (i = 1; i <= app.project.numItems; i++) {
                 var comp = app.project.item(i);
-                if (!(comp instanceof CompItem)) continue;
-                var dentro = false;
-                for (j = 0; j < conjunto.length; j++) {
-                    if (conjunto[j] === comp) { dentro = true; break; }
-                }
-                if (dentro) continue;
+                if (!(comp instanceof CompItem) || estaNoConjunto(comp)) continue;
                 for (j = comp.numLayers; j >= 1; j--) {
                     var camada = comp.layer(j);
-                    if (!camada.source) continue;
-                    for (k = 0; k < conjunto.length; k++) {
-                        if (camada.source === conjunto[k]) {
-                            try { camada.remove(); } catch (eCam) {}
-                            break;
-                        }
+                    if (camada.source && estaNoConjunto(camada.source) &&
+                        String(camada.name).indexOf("ORBE - ") === 0) {
+                        try { camada.remove(); } catch (eCam) {}
                     }
                 }
             }
-            for (i = itens.length - 1; i >= 0; i--) {
-                try { if (itens[i].remove) itens[i].remove(); } catch (eItem) {}
+            // Footage reusada sai da pasta e fica no projeto.
+            for (i = 0; i < footageReusada.length; i++) {
+                try { footageReusada[i].parentFolder = app.project.rootFolder; }
+                catch (eMove) {
+                    try { footageReusada[i].parentFolder = null; } catch (eMove2) {}
+                }
             }
-            try { if (pasta.remove) pasta.remove(); } catch (ePasta) {}
+            var removidos = 0;
+            for (i = itens.length - 1; i >= 0; i--) {
+                var manter = false;
+                for (k = 0; k < footageReusada.length; k++) {
+                    if (footageReusada[k] === itens[i]) manter = true;
+                }
+                if (manter) continue;
+                try { if (itens[i].remove) { itens[i].remove(); removidos++; } }
+                catch (eItem) {}
+            }
+            try { if (pasta.remove) { pasta.remove(); removidos++; } }
+            catch (ePasta) {}
             app.endUndoGroup();
+            var msgRemover = "Carrossel removido (" + removidos +
+                " itens). Um Ctrl+Z desfaz a remocao.";
+            if (footageReusada.length) {
+                msgRemover += " Mantive " + footageReusada.length +
+                    " midia(s) importada(s) que voce reusou fora do carrossel.";
+            }
+            if (dados.operacaoId && acharPorOperacao(dados.operacaoId)) {
+                throw erro("VERIFICACAO_FALHOU",
+                    "Removi, mas ainda achei resto do carrossel no projeto. Confira e tente de novo.");
+            }
+            return stringify({ ok: true, removidos: removidos,
+                mantidas: footageReusada.length, message: msgRemover });
         } catch (e) {
             try { app.endUndoGroup(); } catch (e2) {}
             if (e && e.code) throw e;
             throw erro("REMOVER_FALHOU", "Falhou ao remover: " + String(e && e.message || e));
         }
-        // Leitura de volta: nada do marcador pode sobrar.
-        if (acharPorOperacao(dados.operacaoId)) {
-            throw erro("VERIFICACAO_FALHOU",
-                "Removi, mas ainda achei resto do carrossel no projeto. Confira e tente de novo.");
-        }
-        return stringify({ ok: true, removidos: conjunto.length,
-            message: "Carrossel removido (" + conjunto.length +
-                     " itens). Um Ctrl+Z desfaz a remocao." });
     }
     function criar(json) {
         reiniciarExpressoes();
@@ -1290,28 +1645,17 @@ var CARROSSEL = (function () {
         var jaExiste = acharPorOperacao(operacaoId);
         if (jaExiste) {
             var compsExistentes = compsDoMarcador(jaExiste);
-            var conferidasExistentes = 0, ce;
-            for (ce = 0; ce < compsExistentes.length; ce++) {
-                var compExistente = acharItem(compsExistentes[ce]);
-                if (compExistente && compExistente instanceof CompItem &&
-                    compExistente.numLayers > 0) {
-                    conferirExpressoesDaComp(compExistente);
-                    conferidasExistentes++;
-                }
-            }
-            if (!(compsExistentes.length && conferidasExistentes === compsExistentes.length)) {
-                throw erro("VERIFICACAO_FALHOU",
-                    "A pasta '" + jaExiste.name + "' deste carrossel existe, mas nao " +
-                    "confirmei a comp dentro dela. Remova essa pasta no projeto ou " +
-                    "mude algo no painel e crie de novo.");
-            }
-            if (compsExistentes.length && conferidasExistentes === compsExistentes.length) {
-                return stringify({ ok: true, jaExistia: true,
-                    operacaoId: operacaoId, pasta: jaExiste.name,
-                    renderComps: compsExistentes, conferidas: conferidasExistentes,
-                    message: "Pronto: esse carrossel ja estava criado e foi conferido " +
-                             "no projeto, sem duplicar. Mude algo e crie de novo, ou use Remover." });
-            }
+            var conferencia = conferirExistente(jaExiste, cfg, compsExistentes);
+            return stringify({ ok: true, jaExistia: true,
+                operacaoId: operacaoId, pasta: jaExiste.name,
+                renderComps: compsExistentes,
+                conferidas: conferencia.conferidas,
+                cardsCriados: conferencia.cards,
+                temMidiasAtualizaveis:
+                    cfg.fonteItens !== "selecionadas" &&
+                    (ORBE_DOMAIN.mapaModos[cfg.modo] || cfg.modo) !== "texto3d",
+                message: "Pronto: esse carrossel ja estava criado e foi conferido " +
+                         "no projeto (cards e midias), sem duplicar. Mude algo e crie de novo, ou use Remover." });
         }
         var MAPA_MODOS = ORBE_DOMAIN.mapaModos;
         if (MAPA_MODOS[cfg.modo]) {
@@ -1353,8 +1697,13 @@ var CARROSSEL = (function () {
         cfg._cores = { fundo: hex(cfg.cores.fundo), texto: hex(cfg.cores.texto),
                        destaque: hex(cfg.cores.destaque) };
         var selecionadas = cfg.fonteItens === "selecionadas" && cfg.modo !== "slides";
-        if (!selecionadas && (!cfg.slides || cfg.slides.length < 2)) {
-            throw erro("SEM_CARDS", "Preencha pelo menos 2 cards.");
+        var minimo = ORBE_DOMAIN.minimoCards(cfg.modoOriginal || cfg.modo);
+        if (!selecionadas && (!cfg.slides || cfg.slides.length < minimo)) {
+            throw erro("SEM_CARDS",
+                "Este modo precisa de pelo menos " + minimo + " cards" +
+                (minimo === 3 ? " (anel com 2 nao fecha)" : "") +
+                "; vieram " + (cfg.slides ? cfg.slides.length : 0) +
+                ". Nada foi criado.");
         }
         // Snapshot p/ rollback: se falhar no meio, remove o que foi criado
         // nesta chamada (nada do que ja existia no projeto e tocado).
@@ -1371,8 +1720,12 @@ var CARROSSEL = (function () {
                     throw erro("SEM_COMP_ATIVA", "Abra uma composicao e selecione as camadas do carrossel.");
                 }
                 var sel = compAtiva.selectedLayers || [];
-                if (sel.length < 2) {
-                    throw erro("SEM_SELECAO", "Selecione pelo menos 2 camadas na comp ativa (Ctrl+clique).");
+                if (sel.length < minimo) {
+                    throw erro("SEM_SELECAO",
+                        "Selecione pelo menos " + minimo + " camadas na comp " +
+                        "ativa (Ctrl+clique)" +
+                        (minimo === 3 ? "; anel com 2 nao fecha" : "") +
+                        ". Nada foi criado.");
                 }
                 if (sel.length > 12) {
                     throw erro("DADOS_INVALIDOS",
@@ -1399,7 +1752,7 @@ var CARROSSEL = (function () {
                 passoAtual = "precompar camadas selecionadas";
                 var pastaCardsSel = app.project.items.addFolder("Cards e midias");
                 pastaCardsSel.parentFolder = pastaSel;
-                var itensSel = precompSelecionadas(cfg, sel, pastaCardsSel, avisos);
+                var itensSel = precompSelecionadas(cfg, sel, pastaCardsSel, avisos, compAtiva);
                 passoAtual = "montar carrossel (" + cfg.modo + ")";
                 var mainSel;
                 if (cfg.modo === "grade") {
@@ -1437,13 +1790,11 @@ var CARROSSEL = (function () {
                     camadaCarrossel.moveToBeginning();
                     camadaNaCompDele = camadaCarrossel;
                 });
-                // Leitura de volta: conta cards reais e confere a camada.
-                var cardsReais = 0, li;
-                for (li = 1; li <= mainSel.numLayers; li++) {
-                    if (/^Card \d/.test(mainSel.layer(li).name)) cardsReais++;
-                }
-                if (!acharItem(mainSel.name) || cardsReais < 1) {
-                    throw erro("VERIFICACAO_FALHOU", "Criei a comp mas nao confirmei os cards nela. Nada foi mantido; tente de novo.");
+                // Leitura de volta: cards reais == camadas selecionadas.
+                var cardsReais = conferirCards(mainSel, sel.length,
+                                               "camadas selecionadas");
+                if (!acharNaPastaRecursivo(pastaSel, mainSel.name)) {
+                    throw erro("VERIFICACAO_FALHOU", "Criei a comp mas nao confirmei ela na pasta do carrossel. Nada foi mantido; tente de novo.");
                 }
                 mensagem = "Pronto: " + sel.length + " camada(s) selecionada(s) viraram " +
                     cardsReais + " cards conferidos na comp exclusiva '" +
@@ -1503,22 +1854,43 @@ var CARROSSEL = (function () {
             // o rollback abaixo remove tudo que foi criado.
             passoAtual = "conferir resultado";
             conferirExpressoes();
+            var cardsPedidos = selecionadas ? sel.length : cfg.slides.length;
             var conferidas = 0, ci;
             for (ci = 0; ci < renderComps.length; ci++) {
-                var compConf = acharItem(renderComps[ci]);
-                if (compConf && compConf instanceof CompItem && compConf.numLayers > 0) conferidas++;
+                var compConf = pastaCriada
+                    ? acharNaPastaRecursivo(pastaCriada, renderComps[ci])
+                    : acharItem(renderComps[ci]);
+                if (compConf && compConf instanceof CompItem &&
+                    compConf.numLayers > 0) conferidas++;
             }
             if (!renderComps.length || conferidas < renderComps.length) {
                 throw erro("VERIFICACAO_FALHOU", "Nao confirmei a comp criada no projeto. Nada foi mantido; tente de novo.");
             }
+            if (cfg.modo === "slides") {
+                if (renderComps.length !== cardsPedidos) {
+                    throw erro("VERIFICACAO_FALHOU",
+                        "Conferencia falhou nos slides: pedi " + cardsPedidos +
+                        " e confirmei " + renderComps.length +
+                        ". Nada foi mantido; tente de novo.");
+                }
+            } else {
+                var compPrincipal = acharNaPastaRecursivo(pastaCriada,
+                                                          renderComps[0]);
+                conferirCards(compPrincipal, cardsPedidos, "comp principal");
+            }
             if (pastaCriada) {
-                try { pastaCriada.comment = marcador(operacaoId, renderComps); } catch (eMarc) {}
+                try { pastaCriada.comment = marcador(operacaoId, renderComps,
+                                                     cardsPedidos); }
+                catch (eMarc) {}
             }
             app.endUndoGroup();
             if (avisos.length) mensagem += "\nAvisos: " + avisos.join(" | ");
             return stringify({ ok: true, message: mensagem, pasta: pastaNome,
                                operacaoId: operacaoId,
-                               renderComps: renderComps, conferidas: conferidas });
+                               renderComps: renderComps, conferidas: conferidas,
+                               cardsCriados: cardsPedidos,
+                               temMidiasAtualizaveis:
+                                   !selecionadas && cfg.modo !== "texto3d" });
         } catch (e) {
             // Rollback: remove camada na comp dele e itens criados nesta chamada.
             try { if (camadaNaCompDele) camadaNaCompDele.remove(); } catch (eCam) {}
@@ -1548,58 +1920,140 @@ var CARROSSEL = (function () {
     }
     function atualizarMidias(json) {
         reiniciarExpressoes();
-        var dados = parse(json), avisos = [], trocadas = 0;
+        var dados = parse(json), avisos = [];
         cacheMidia = {};
         if (!dados.slides || !dados.slides.length) {
             throw erro("DADOS_INVALIDOS",
                 "Nenhum card chegou do painel p/ atualizar. Nada foi alterado.");
         }
-        var pasta = acharItem(dados.pasta);
+        var pasta = dados.operacaoId ? acharPorOperacao(dados.operacaoId)
+                                     : acharItem(dados.pasta);
         if (!pasta) {
             throw erro("NAO_ENCONTRADO",
                 "Nao encontrei a pasta do carrossel neste projeto. " +
                 "Crie o carrossel de novo antes de atualizar as midias.");
         }
-        var pastaCards = acharNaPasta(pasta, "Cards e midias");
+        // Preflight de TUDO antes de trocar qualquer fonte: comp Midia
+        // NN (busca recursiva, slides inclusos), arquivo no disco e
+        // dimensao. Falha aqui nao toca em card nenhum.
+        var plano = [], falhas = [], solicitadas = 0, i;
+        for (i = 0; i < dados.slides.length; i++) {
+            var caminho = dados.slides[i].imagem;
+            if (!caminho) continue;
+            solicitadas++;
+            var comp = acharNaPastaRecursivo(pasta, "Midia " + pad(i + 1));
+            if (!comp || !(comp instanceof CompItem)) {
+                falhas.push("Midia " + pad(i + 1) +
+                    " nao existe neste carrossel (modo sem comps de midia, " +
+                    "como selecionadas/texto, nao atualiza por aqui)");
+                continue;
+            }
+            var item = importar(caminho, comp.parentFolder || pasta, avisos);
+            if (!item) {
+                falhas.push("Midia " + pad(i + 1) + ": arquivo nao encontrado: " +
+                            caminhoMidiaSistema(caminho));
+                continue;
+            }
+            if (!item.width || !item.height) {
+                falhas.push("Midia " + pad(i + 1) +
+                    " sem imagem (audio ou arquivo invalido)");
+                continue;
+            }
+            var camada = null;
+            for (var j = 1; j <= comp.numLayers; j++) {
+                if (comp.layer(j).name === "MIDIA") { camada = comp.layer(j); break; }
+            }
+            plano.push({ indice: i, comp: comp, item: item, camada: camada,
+                         fonteAntiga: camada ? camada.source : null });
+        }
+        if (!solicitadas) {
+            throw erro("DADOS_INVALIDOS",
+                "Nenhum card com midia chegou do painel. Nada foi alterado.");
+        }
+        if (falhas.length && !plano.length) {
+            throw erro("ATUALIZAR_FALHOU",
+                "Nenhuma midia foi trocada. " + falhas.join("; ") + ".");
+        }
+        // Aplica com snapshot p/ rollback: se encaixar falhar no meio,
+        // fonte e transform antigos voltam e a leitura de volta confere.
+        var aplicadas = [];
         app.beginUndoGroup("PixelOrbit: Atualizar midias");
         try {
-            for (var i = 0; i < dados.slides.length; i++) {
-                var caminho = dados.slides[i].imagem;
-                if (!caminho) continue;
-                var comp = acharNaPasta(pastaCards, "Midia " + pad(i + 1));
-                if (!comp) { avisos.push("Midia " + pad(i + 1) + " nao encontrada."); continue; }
-                var item = importar(caminho, pastaCards, avisos);
-                if (!item) continue;
-                var camada = null;
-                for (var j = 1; j <= comp.numLayers; j++) {
-                    if (comp.layer(j).name === "MIDIA") { camada = comp.layer(j); break; }
-                }
-                if (camada && camada.source) {
-                    camada.replaceSource(item, false);
+            for (i = 0; i < plano.length; i++) {
+                var passo = plano[i];
+                var camadaAlvo = passo.camada;
+                if (camadaAlvo && camadaAlvo.source) {
+                    passo.escalaAntiga = prop(camadaAlvo, "ADBE Scale").value;
+                    passo.posAntiga = prop(camadaAlvo, "ADBE Position").value;
+                    passo.audioAntigo = camadaAlvo.audioEnabled;
+                    passo.inAntigo = camadaAlvo.inPoint;
+                    passo.outAntigo = camadaAlvo.outPoint;
+                    camadaAlvo.replaceSource(passo.item, false);
                 } else {
-                    camada = comp.layers.add(item);
-                    camada.name = "MIDIA";
+                    camadaAlvo = passo.comp.layers.add(passo.item);
+                    camadaAlvo.name = "MIDIA";
+                    passo.criada = camadaAlvo;
                 }
-                encaixar(camada, item, comp.width, comp.height, comp.width / 2, comp.height / 2, comp.duration, dados);
-                if (camada.source === item) trocadas++;
-                else avisos.push("Midia " + pad(i + 1) + " nao confirmou a troca.");
+                passo.camadaFinal = camadaAlvo;
+                aplicadas.push(passo);
+                encaixar(camadaAlvo, passo.item, passo.comp.width,
+                         passo.comp.height, passo.comp.width / 2,
+                         passo.comp.height / 2, passo.comp.duration, dados);
+                if (camadaAlvo.source !== passo.item) {
+                    throw erro("VERIFICACAO_FALHOU",
+                        "Midia " + pad(passo.indice + 1) +
+                        " nao confirmou a troca na leitura de volta.");
+                }
             }
             conferirExpressoes();
             app.endUndoGroup();
         } catch (e) {
-            try { app.endUndoGroup(); } catch (e2) {}
-            if (e && e.code === "EXPRESSAO_INVALIDA") {
-                throw erro(e.code, e.message +
-                    " Use um Ctrl+Z para desfazer a atualizacao.");
+            var rollbackFalhas = [];
+            for (i = aplicadas.length - 1; i >= 0; i--) {
+                var passoRb = aplicadas[i];
+                try {
+                    if (passoRb.criada) {
+                        passoRb.criada.remove();
+                    } else if (passoRb.camadaFinal && passoRb.fonteAntiga) {
+                        passoRb.camadaFinal.replaceSource(passoRb.fonteAntiga, false);
+                        if (passoRb.escalaAntiga) prop(passoRb.camadaFinal, "ADBE Scale").setValue(passoRb.escalaAntiga);
+                        if (passoRb.posAntiga) prop(passoRb.camadaFinal, "ADBE Position").setValue(passoRb.posAntiga);
+                        try { passoRb.camadaFinal.audioEnabled = passoRb.audioAntigo; } catch (eAud) {}
+                        try { passoRb.camadaFinal.inPoint = passoRb.inAntigo; } catch (eIn) {}
+                        try { passoRb.camadaFinal.outPoint = passoRb.outAntigo; } catch (eOut) {}
+                        if (passoRb.camadaFinal.source !== passoRb.fonteAntiga) {
+                            rollbackFalhas.push("Midia " + pad(passoRb.indice + 1));
+                        }
+                    }
+                } catch (eRb) {
+                    rollbackFalhas.push("Midia " + pad(passoRb.indice + 1));
+                }
             }
-            if (e && e.code) throw e;
-            throw erro("ATUALIZAR_FALHOU", "Falhou ao atualizar midias: " + String(e && e.message || e));
+            try { app.endUndoGroup(); } catch (e2) {}
+            var detalhe = String(e && e.message || e);
+            throw erro((e && e.code) || "ATUALIZAR_FALHOU",
+                "Atualizacao interrompida: " + detalhe +
+                (rollbackFalhas.length
+                    ? " Rollback NAO conferiu em: " + rollbackFalhas.join(", ") +
+                      " - confira esses cards (um Ctrl+Z desfaz a atualizacao)."
+                    : " As midias ja trocadas nesta chamada voltaram ao " +
+                      "arquivo anterior (rollback conferido)."));
         }
-        var msg = trocadas + " midia(s) atualizada(s) e conferida(s) nos cards, sem refazer o carrossel.";
+        var trocadas = aplicadas.length;
+        var parcial = falhas.length > 0 || trocadas !== solicitadas;
+        var msg = trocadas + " de " + solicitadas +
+            " midia(s) atualizada(s) e conferida(s) nos cards, sem refazer o carrossel.";
+        if (falhas.length) {
+            msg += " Nao troquei: " + falhas.join("; ") +
+                ". As trocadas acima FICARAM trocadas; as que falharam " +
+                "mantiveram o arquivo anterior.";
+        }
         if (avisos.length) msg += "\nAvisos: " + avisos.join(" | ");
-        return stringify({ ok: trocadas > 0,
-                           code: trocadas > 0 ? undefined : "NENHUMA_MIDIA_TROCADA",
-                           message: trocadas > 0 ? msg : "Nenhuma midia foi trocada. " + msg });
+        return stringify({ ok: !parcial && trocadas > 0,
+            code: parcial ? "ATUALIZAR_PARCIAL"
+                          : (trocadas > 0 ? undefined : "NENHUMA_MIDIA_TROCADA"),
+            trocadas: trocadas, solicitadas: solicitadas, falhas: falhas,
+            message: msg });
     }
     function render(json) {
         var dados = parse(json);
@@ -1619,10 +2073,27 @@ var CARROSSEL = (function () {
         // stale depois de applyTemplate: reler com outputModule(1) antes
         // de gravar o arquivo e conferir de volta o que ficou na fila.
         var adicionadas = 0, semH264 = [], faltantes = [], naoConferidas = [];
-        for (var i = 0; i < dados.comps.length; i++) {
-            var comp = acharItem(dados.comps[i]);
+        // Duplicada na entrada nao entra duas vezes na fila nem mira o
+        // mesmo arquivo de saida; homonima resolve dentro da pasta do
+        // carrossel antes do projeto inteiro.
+        var pastaRender = dados.operacaoId
+            ? acharPorOperacao(dados.operacaoId) : null;
+        var nomesVistos = {}, compsUnicas = [], duplicadas = [];
+        for (var di2 = 0; di2 < dados.comps.length; di2++) {
+            if (nomesVistos[dados.comps[di2]]) {
+                duplicadas.push(String(dados.comps[di2]));
+            } else {
+                nomesVistos[dados.comps[di2]] = 1;
+                compsUnicas.push(dados.comps[di2]);
+            }
+        }
+        var arquivosUsados = {};
+        for (var i = 0; i < compsUnicas.length; i++) {
+            var comp = (pastaRender
+                ? acharNaPastaRecursivo(pastaRender, compsUnicas[i]) : null) ||
+                acharItem(compsUnicas[i]);
             if (!comp || !(comp instanceof CompItem)) {
-                faltantes.push(String(dados.comps[i]));
+                faltantes.push(String(compsUnicas[i]));
                 continue;
             }
             var item = app.project.renderQueue.items.add(comp);
@@ -1646,7 +2117,8 @@ var CARROSSEL = (function () {
             var baseSaida = slug(comp.name), extSaida = usouH264 ? ".mp4" : ".mov";
             var arquivoSaida = new File(pastaSaida.fsName + "/" + baseSaida + extSaida);
             var sufixoSaida = 2;
-            while (arquivoSaida.exists && sufixoSaida <= 999) {
+            while ((arquivoSaida.exists || arquivosUsados[arquivoSaida.fsName]) &&
+                   sufixoSaida <= 999) {
                 arquivoSaida = new File(pastaSaida.fsName + "/" + baseSaida +
                                         "-" + sufixoSaida + extSaida);
                 sufixoSaida++;
@@ -1655,6 +2127,7 @@ var CARROSSEL = (function () {
                 arquivoSaida = new File(pastaSaida.fsName + "/" + baseSaida +
                     "-" + new Date().getTime() + extSaida);
             }
+            arquivosUsados[arquivoSaida.fsName] = 1;
             saida.file = arquivoSaida;
             // Leitura de volta: o modulo relido tem de apontar pro arquivo.
             var conferida = false;
@@ -1679,12 +2152,23 @@ var CARROSSEL = (function () {
             avisosRender.push("nao confirmei o arquivo de saida na fila em: " +
                               naoConferidas.join(", ") + " - confira antes de renderizar");
         }
-        var tudoOk = adicionadas > 0 && !naoConferidas.length;
+        if (duplicadas.length) {
+            avisosRender.push("comp(s) repetida(s) na lista entraram uma " +
+                "vez so na fila: " + duplicadas.join(", "));
+        }
+        // Parcial nao e sucesso: faltante/sem H.264/nao conferida barra
+        // o ok mesmo com comp na fila (a fila parcial fica, nomeada).
+        var tudoOk = adicionadas === compsUnicas.length &&
+                     !faltantes.length && !semH264.length &&
+                     !naoConferidas.length;
         return stringify({ ok: tudoOk,
             code: tudoOk ? undefined :
-                  (adicionadas > 0 ? "RENDER_VERIFICACAO_FALHOU" : "SEM_COMP"),
-            adicionadas: adicionadas, semH264: semH264, faltantes: faltantes,
-            message: adicionadas + " comp(s) na fila de render, saida em " + pastaSaida.fsName +
+                  (adicionadas > 0 ? "RENDER_PARCIAL" : "SEM_COMP"),
+            adicionadas: adicionadas, solicitadas: compsUnicas.length,
+            semH264: semH264, faltantes: faltantes,
+            message: (tudoOk ? "" : "Parcial: ") + adicionadas + " de " +
+                     compsUnicas.length + " comp(s) na fila de render, saida em " +
+                     pastaSaida.fsName +
                      ". Confira a fila (Ctrl+Alt+0) e clique em Renderizar." +
                      (avisosRender.length ? " Avisos: " + avisosRender.join(" | ") + "." : "") });
     }
@@ -1733,10 +2217,14 @@ var CARROSSEL = (function () {
                     ultimoErro = String(eFrame && eFrame.message || eFrame);
                 }
             }
-        } finally {
-            // Nunca deixar a comp do usuario em resolucao reduzida.
-            if (fatorAnterior) tentar(function () { comp.resolutionFactor = fatorAnterior; });
+        } catch (eFrames) {
+            ultimoErro = String(eFrames && eFrames.message || eFrames);
         }
+        // saveFrameToPng e assincrono: restaurar o resolutionFactor aqui
+        // mudava a resolucao dos frames ainda renderizando. Quem restaura
+        // e o painel (CARROSSEL_previewRestaurar) quando os PNGs prontos
+        // chegam, ou no timeout/erro da espera. fatorAnterior volta na
+        // resposta p/ isso; sem painel, a comp fica em 1/3 nomeado abaixo.
         if (!enfileirados) {
             throw erro("PREVIEW_FALHOU",
                 "O After Effects nao aceitou renderizar os frames do preview" +
@@ -1745,6 +2233,7 @@ var CARROSSEL = (function () {
         }
         return stringify({ ok: true, pasta: pasta.fsName, arquivos: arquivos,
                            duracao: comp.duration, frames: enfileirados,
+                           comp: comp.name, fatorAnterior: fatorAnterior,
                            message: "Renderizando " + enfileirados + " frames do preview..." });
     }
 
@@ -1877,8 +2366,16 @@ var CARROSSEL = (function () {
                            message: "Ponte 3D exportada: " + dados.camadas.length +
                                     " camadas em " + f.name + "." });
     }
+    function previewRestaurar(json) {
+        var dados = parse(json);
+        var comp = acharItem(dados.comp);
+        if (comp && dados.fatorAnterior) {
+            tentar(function () { comp.resolutionFactor = dados.fatorAnterior; });
+        }
+        return stringify({ ok: true, message: "Resolucao da comp restaurada." });
+    }
     return { criar: criar, atualizarMidias: atualizarMidias, render: render,
-             exportar3D: exportar3D,
+             exportar3D: exportar3D, previewRestaurar: previewRestaurar,
              preview: preview, remover: remover, stringify: stringify,
              erro: erro, dominio: ORBE_DOMAIN, setExpression: setExpression,
              conferirExpressoes: conferirExpressoes,
@@ -1963,6 +2460,10 @@ function CARROSSEL_preview(json) {
     try { return CARROSSEL.preview(json); }
     catch (e) { return carrosselErro(e, "PREVIEW_FALHOU", "Erro no preview: "); }
 }
+function CARROSSEL_previewRestaurar(json) {
+    try { return CARROSSEL.previewRestaurar(json); }
+    catch (e) { return carrosselErro(e, "PREVIEW_FALHOU", "Erro ao restaurar resolucao: "); }
+}
 
 function CARROSSEL_selecao() {
     try {
@@ -1972,20 +2473,4 @@ function CARROSSEL_selecao() {
         for (var i = 0; i < sel.length; i++) nomes.push(sel[i].name);
         return CARROSSEL.stringify({ ok: true, total: sel.length, nomes: nomes, comp: comp.name });
     } catch (e) { return CARROSSEL.stringify({ ok: false, code: "SELECAO_FALHOU", total: 0, nomes: [] }); }
-}
-function CARROSSEL_importarCompAE(caminhoAep, nomeComp) {
-    try {
-        if (!app.project) throw CARROSSEL.erro("SEM_PROJETO", "Abra um projeto no Premiere primeiro.");
-        var ok = false;
-        try { ok = app.project.importAEComps(caminhoAep, [nomeComp]); } catch (e1) {}
-        if (!ok) {
-            try { ok = app.project.importFiles([caminhoAep], true, app.project.rootItem, false); }
-            catch (e2) {}
-        }
-        if (!ok) throw CARROSSEL.erro("DYNAMIC_LINK_FALHOU", "Premiere nao importou a comp do After Effects.");
-        return CARROSSEL.stringify({ ok: true, message: "Sequencia exclusiva '" + nomeComp +
-            "' importada via Dynamic Link. Arraste p/ timeline; clique duplo abre no After Effects p/ editar." });
-    } catch (e) {
-        return carrosselErro(e, "DYNAMIC_LINK_FALHOU", "Erro no Dynamic Link: ");
-    }
 }
