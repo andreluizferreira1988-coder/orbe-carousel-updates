@@ -1,7 +1,7 @@
 {
-  "name": "Alpha 0.65",
-  "version": "0.65.0",
-  "notes": "PixelOrbit Alpha 0.65: cache de previa/resultado, fila de operacoes com progresso real/cancelar, preview animado continuavel, atualizador com download paralelo/cancelar/continuar e validacao de fontes da biblioteca, diagnostico causa+conserto copiavel, autoteste na primeira abertura, recuperacao de estado corrompido, rollback conferido, registro de erros opt-in, estilo aprendido local e atalhos. Biblioteca propria da 0.64 mantida. So After Effects; prova no After do Andre, PT e EN.",
+  "name": "Alpha 0.66",
+  "version": "0.66.0",
+  "notes": "PixelOrbit Alpha 0.66: tela simples aprovada pelo Andre - tela principal em 3 passos (suas imagens ou textos, previa animada, jeito do carrossel com modo/formato/duracao) e botao Criar carrossel grande fixo embaixo. Biblioteca, fundos, reflexos, sombras, estilos, presets, fonte e galeria de modos recolhidos em Ajuste fino fechado por padrao; nenhuma funcao removida. Padrao limpo mantido: fundo transparente, sem reflexo. Tour PT/EN atualizado. So After Effects; prova no After do Andre, PT e EN.",
   "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
   "arquivos": [
     "CSXS/manifest.xml",
@@ -54,13 +54,8 @@
     "host/hostscript.jsx"
   ],
   "sha256": {
-    "CSXS/manifest.xml": "032fb9c591eb5d016fec968f8c868a3bcd514d8b14f0cdd79202451077cb3eaa",
+    "CSXS/manifest.xml": "042cb9ba98b16e37d224c31fe3d8fdc6b96a82575809c1b8c8045e855c13756d",
     "client/CSInterface.js": "fb7b66c0007a0a5bad6eb4c81d838e48cab1fb45cb5f2c65e5ad3c25f939b4a9",
-    "client/domain.js": "4b7e219603cc024170127efabf380db1eaa6ebd7b4bad79a04af588c45f717f2",
-    "client/icon.png": "582ec2964133372d02cbe41f75a63a0b5fd9ad5da03bca68516e1e81902f9a95",
-    "client/index.html": "11e270ff0429347d405bf8a58c7ac119434e8784150aa7b8e42948f5bab8deee",
-    "client/main.js": "ee35f5a345ff84d8f9888ef163cf6b3517ff31c2091637fc0a2296ede6062fa3",
-    "client/style.css": "2802cbafc32eb048667f5c23d8c07187de3e76828abbbdf0e61065fbaff8de26",
     "client/assets/biblioteca.json": "ff15510d2c4a734e74a1d742a711f86f064900ac24bc6ab04f7420a2a0c92c0a",
     "client/assets/estilos-card/contorno.svg": "6eb862f53cea32ed565233764926863f4c4dfcff6402ebf447f26c895b30857d",
     "client/assets/estilos-card/fosco.svg": "bc43ee09958b468d41ad2e81117666c92dc842fa92963a37ee539951494f77b2",
@@ -101,6 +96,11 @@
     "client/assets/sombras/dramatica.svg": "77c7d12d159c3ec1f96f2e3ca9d1290a271bb64de40cf87fb6328c1b4fb9ade4",
     "client/assets/sombras/nenhuma.svg": "96865f9741bafdeba72258e6f315c6b51498bf7cbb1ba9b82f30daafd928ed17",
     "client/assets/sombras/suave.svg": "a9b0647b42e3aa30fe833132a7472921f29783ae7b03e510f514d0e6f8063f3b",
-    "host/hostscript.jsx": "f7b09a39381a7b83c38a495a16b3c69e7156aec2e7c2c90ca21448f3cc226816"
+    "client/domain.js": "1860db76475e77d7acb2d4988d6962bed958180bea6b43716eb692403098a8f6",
+    "client/icon.png": "582ec2964133372d02cbe41f75a63a0b5fd9ad5da03bca68516e1e81902f9a95",
+    "client/index.html": "9d8ee457b36bf609d68fe7c48f7a6d6f17498dbdb427c3a841bf7debb13d0089",
+    "client/main.js": "804e5e03bf77cfaec6145ec8741b12428161bea987f12de33cd425404d471486",
+    "client/style.css": "8db0fd3f1cf1b9c35f7e587528a2b2956fe0a4e972b1d256bcb06bbe440945fa",
+    "host/hostscript.jsx": "2d27e54cf0d6cb248af8375a89dbf9f732f487d06dc99fafc63536c4d76126ea"
   }
 }
