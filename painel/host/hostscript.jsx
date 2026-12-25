@@ -1,4 +1,4 @@
-// PixelOrbit Carousel Studio Alpha 0.63 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
+// PixelOrbit Carousel Studio Alpha 0.65 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
 // Plugin separado do PixelFlow. Modos: cilindro, hexagono, linear (Apple),
 // texto3d e slides. Expressoes universais (indice, nao nome localizado).
 // Referencias de comportamento estudadas: tutoriais publicos de carrossel 3D /
@@ -307,6 +307,14 @@ var CARROSSEL = (function () {
              .property("ADBE Vector Position").setValue([cx - comp.width / 2, cy - comp.height / 2]);
         return { layer: layer, grupo: grupo, shape: shape };
     }
+    var fontesAplicadas = [];
+    function registrarFonte(cfg, doc) {
+        var pedida = (cfg && cfg.fonte) || "Arial-BoldMT";
+        var aplicada = "";
+        try { aplicada = String(doc.font || ""); } catch (eF) {}
+        fontesAplicadas.push({ pedida: pedida, aplicada: aplicada });
+        return aplicada;
+    }
     function estiloTexto(doc, cfg, tamanho, cor, alinhamento) {
         doc.fontSize = tamanho;
         doc.fillColor = cor;
@@ -324,6 +332,7 @@ var CARROSSEL = (function () {
         layer.name = nome;
         var sp = layer.property("ADBE Text Properties").property("ADBE Text Document");
         sp.setValue(estiloTexto(sp.value, cfg, tamanho, cor, alinhamento));
+        registrarFonte(cfg, sp.value);
         var r = layer.sourceRectAtTime(0, false);
         var p = prop(layer, "ADBE Position").value;
         prop(layer, "ADBE Position").setValue([p[0] + (x - (p[0] + r.left)), p[1] + (y - (p[1] + r.top))]);
@@ -334,6 +343,7 @@ var CARROSSEL = (function () {
         layer.name = nome;
         var sp = layer.property("ADBE Text Properties").property("ADBE Text Document");
         sp.setValue(estiloTexto(sp.value, cfg, tamanho, cor, alinhamento));
+        registrarFonte(cfg, sp.value);
         prop(layer, "ADBE Position").setValue([x, y]);
         return layer;
     }
@@ -458,6 +468,10 @@ var CARROSSEL = (function () {
         // Card claro nao ignora cores.fundo: a base e o fundo escolhido
         // (claro ou escuro) com um toque do destaque, alternando leve.
         var corFundoCard = mix(cores.fundo, cores.destaque, i % 2 ? 0.14 : 0.07);
+        var estiloCardBib = biblioteca(cfg).card;
+        if (estiloCardBib === "papel" && !temMidia) corFundoCard = [0.97, 0.945, 0.9];
+        if (estiloCardBib === "neon" && !temMidia) corFundoCard = [0.06, 0.07, 0.08];
+        if (estiloCardBib === "metal" && !temMidia) corFundoCard = [0.79, 0.59, 0.18];
         var lumCard = 0.2126 * corFundoCard[0] + 0.7152 * corFundoCard[1] +
                       0.0722 * corFundoCard[2];
         var corTexto = temMidia ? [1, 1, 1] :
@@ -492,9 +506,9 @@ var CARROSSEL = (function () {
                     ramp.property(5).setValue(1);
                 });
                 tentar(function () { luz.layer.blendingMode = BlendingMode.OVERLAY; });
-                prop(luz.layer, "ADBE Opacity").setValue(mat === "vidro" ? 42 : (mat === "metal" ? 36 : 22));
-                // Brilho especular diagonal (vidro/metal)
-                if (mat !== "fosco") {
+                prop(luz.layer, "ADBE Opacity").setValue(mat === "vidro" ? 42 : (mat === "metal" ? 36 : (mat === "neon" ? 16 : 22)));
+                // Brilho especular diagonal (vidro/metal/neon)
+                if (mat !== "fosco" && mat !== "papel" && mat !== "contorno") {
                     var gloss = forma(comp, "Brilho vidro", "elipse", w * 1.15, h * 0.42, 0,
                                       [1, 1, 1], mat === "vidro" ? 20 : 14, w * 0.28, h * 0.1);
                     var gb = efeito(gloss.layer, "ADBE Gaussian Blur 2");
@@ -510,8 +524,10 @@ var CARROSSEL = (function () {
                     var stroke = conteudo.addProperty("ADBE Vector Graphic - Stroke");
                     stroke.property("ADBE Vector Stroke Color").setValue(
                         mat === "metal" ? [1, 0.85, 0.45] : cores.destaque);
-                    stroke.property("ADBE Vector Stroke Opacity").setValue(mat === "fosco" ? 38 : 70);
-                    stroke.property("ADBE Vector Stroke Width").setValue(3);
+                    stroke.property("ADBE Vector Stroke Opacity").setValue(
+                        mat === "neon" || mat === "contorno" ? 96 : (mat === "fosco" ? 38 : 70));
+                    stroke.property("ADBE Vector Stroke Width").setValue(
+                        mat === "neon" || mat === "contorno" ? 6 : 3);
                 });
             } catch (eCard) {} }
         }
@@ -573,17 +589,35 @@ var CARROSSEL = (function () {
     }
     function fundoPrincipal(cfg, comp) {
         var cores = cfg._cores, W = comp.width, H = comp.height;
-        // 0.60: fundo transparente/limpo e o padrao (print do Andre:
-        // fundo azul bizarro). So pinta fundo/brilhos se ele ligar
-        // "Fundo da composicao" no painel.
-        if (!(cfg.opcoes && cfg.opcoes.fundoComp)) {
+        var bib = biblioteca(cfg);
+        // Transparente e o padrao (0.60, mantido na biblioteca 0.64):
+        // sem solido/brilho/grade/vinheta/grao sobre o alfa. Reflexo e
+        // sombra da biblioteca vivem em camadas proprias com alfa.
+        if (bib.fundo === "transparente") {
             if (cfg.handle) {
                 textoPonto(comp, "Handle", cfg.handle, W / 2, H * 0.055, cfg,
                     Math.max(26, W * 0.032), cores.texto, ParagraphJustification.CENTER_JUSTIFY);
             }
             return null;
         }
-        var solid = comp.layers.addSolid(cores.fundo, "Fundo", W, H, 1, comp.duration);
+        var solid = comp.layers.addSolid(cores.fundo, "Fundo " + bib.fundo, W, H, 1, comp.duration);
+        if (bib.fundo === "degrade" || bib.fundo === "aurora") {
+            var rampFundo = efeito(solid, "ADBE Ramp");
+            if (rampFundo) tentar(function () {
+                rampFundo.property(1).setValue([0, 0]);
+                rampFundo.property(2).setValue(mix(cores.fundo, cores.destaque, bib.fundo === "aurora" ? 0.42 : 0.3));
+                rampFundo.property(3).setValue([W, H]);
+                rampFundo.property(4).setValue(cores.fundo);
+                rampFundo.property(5).setValue(1);
+            });
+        }
+        if (bib.fundo === "grade" && !cfg.modoLeve) {
+            var passoGrade = Math.round(Math.min(W, H) / 12), gi;
+            for (gi = passoGrade; gi < W; gi += passoGrade)
+                forma(comp, "Grade vertical", "retangulo", 2, H, 0, cores.destaque, 16, gi, H / 2);
+            for (gi = passoGrade; gi < H; gi += passoGrade)
+                forma(comp, "Grade horizontal", "retangulo", W, 2, 0, cores.destaque, 16, W / 2, gi);
+        }
         var glow = forma(comp, "Brilho destaque", "elipse", W * 1.15, W * 1.15, 0,
                          cores.destaque, 20, W * 0.85, H * 0.08);
         if (!cfg.modoLeve) try {
@@ -596,7 +630,7 @@ var CARROSSEL = (function () {
             var blur2 = glow2.layer.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2");
             blur2.property(1).setValue(200);
         } catch (e2) {}
-        if (premium(cfg).ativo) { try {
+        if (premium(cfg).ativo && (bib.fundo === "aurora" || bib.fundo === "vinheta" || bib.fundo === "degrade")) { try {
             // Mesh gradient: 2 blobs extras de cor + vinheta + grao de filme
             var blob = forma(comp, "Mesh 1", "elipse", W * 0.8, W * 0.8, 0,
                              mix(cores.destaque, [0.35, 0.2, 0.9], 0.45), 15, W * 0.12, H * 0.3);
@@ -639,6 +673,35 @@ var CARROSSEL = (function () {
         return fx2.property(1);
     }
 
+    // Biblioteca propria (0.64), mesma regra do domain.js: id
+    // desconhecido volta ao padrao, transparente e o padrao de fundo,
+    // reflexo padrao nenhum (limpo) e sombra padrao suave. Legado
+    // (fundoComp/reflexo/sombra/material) so entra sem biblioteca.
+    function biblioteca(cfg) {
+        var b = (cfg && cfg.biblioteca) || {};
+        var op = (cfg && cfg.opcoes) || {};
+        var pr = (cfg && cfg.premium) || {};
+        function valido(lista, valor, padrao) {
+            for (var i = 0; i < lista.length; i++)
+                if (lista[i] === valor) return valor;
+            return padrao;
+        }
+        var fundo = valido(["transparente", "solido", "degrade", "aurora",
+                            "grade", "vinheta"], b.fundo,
+                           op.fundoComp ? "solido" : "transparente");
+        var reflexo = valido(["nenhum", "chao-suave", "espelho", "brilho"],
+                             b.reflexo, pr.reflexo === true ? "chao-suave" : "nenhum");
+        var sombra = valido(["nenhuma", "suave", "contato", "dramatica"],
+                            b.sombra, pr.sombra === false ? "nenhuma" : "suave");
+        var card = valido(["fosco", "vidro", "metal", "neon", "papel",
+                           "contorno"], b.card,
+                          valido(["fosco", "vidro", "metal", "neon", "papel",
+                                  "contorno"], pr.material, "fosco"));
+        return { fundo: fundo, reflexo: reflexo, sombra: sombra, card: card,
+                 fundoComp: fundo !== "transparente",
+                 temReflexo: reflexo !== "nenhum",
+                 temSombra: sombra !== "nenhuma" };
+    }
     // ---------- Alpha 0.3: visual premium ----------
     function premium(cfg) {
         var p = (cfg && cfg.premium) || {};
@@ -653,10 +716,12 @@ var CARROSSEL = (function () {
                 curvatura: 0, espessura: false, cameraViva: false,
                 entrada: false };
         }
+        var bib = biblioteca(cfg);
         return {
-            ativo: p.ativo !== false, material: p.material || "fosco",
+            ativo: p.ativo !== false, material: bib.card,
+            biblioteca: bib,
             render3d: p.render3d || "classico",
-            sombra: p.sombra !== false, reflexo: p.reflexo !== false,
+            sombra: bib.temSombra, reflexo: bib.temReflexo,
             dof: p.dof !== false, motionBlur: p.motionBlur !== false,
             grao: p.grao !== false, curvatura: p.curvatura == null ? 0 : p.curvatura,
             espessura: p.espessura !== false, cameraViva: p.cameraViva !== false,
@@ -685,11 +750,12 @@ var CARROSSEL = (function () {
         // Sombra suave projetada (funciona mesmo sem luz) + brilho de borda
         if (p.sombra) {
             var ds = efeito(layer, "ADBE Drop Shadow");
+            var sombraEstilo = biblioteca(cfg).sombra;
             if (ds) {
-                tentar(function () { ds.property(2).setValue(120); });  // opacidade
+                tentar(function () { ds.property(2).setValue(sombraEstilo === "dramatica" ? 190 : (sombraEstilo === "contato" ? 165 : 120)); });
                 tentar(function () { ds.property(3).setValue(135); });  // direcao
-                tentar(function () { ds.property(4).setValue(38); });   // distancia
-                tentar(function () { ds.property(5).setValue(55); });   // suavidade
+                tentar(function () { ds.property(4).setValue(sombraEstilo === "dramatica" ? 64 : (sombraEstilo === "contato" ? 14 : 38)); });
+                tentar(function () { ds.property(5).setValue(sombraEstilo === "dramatica" ? 80 : (sombraEstilo === "contato" ? 22 : 55)); });
             }
         }
         if (p.curvatura > 0) {
@@ -746,9 +812,12 @@ var CARROSSEL = (function () {
     }
     function chaoReflexo(cfg, comp, W, H, dur, yChao) {
         var p = premium(cfg); if (!p.ativo || !p.reflexo) return;
-        if (!(cfg.opcoes && cfg.opcoes.fundoComp)) return;
+        var bib = biblioteca(cfg);
         var cores = cfg._cores;
-        var chao = comp.layers.addSolid(mix(cores.fundo, cores.destaque, 0.08), "Chao reflexivo", W, H, 1, dur);
+        // Reflexo escolhido na biblioteca entra tambem sobre fundo
+        // transparente (alfa), p/ compor por cima de outro video.
+        var chao = comp.layers.addSolid(mix(cores.fundo, cores.destaque, 0.08),
+                                        "Reflexo " + bib.reflexo, W, H, 1, dur);
         chao.threeDLayer = true;
         prop(chao, "ADBE Position").setValue([W / 2, yChao, 0]);
         tentar(function () { prop(chao, "ADBE Rotate X").setValue(-90); });
@@ -764,9 +833,12 @@ var CARROSSEL = (function () {
             ramp.property(4).setValue(cores.fundo);
             ramp.property(5).setValue(1);
         });
-        prop(chao, "ADBE Opacity").setValue(72);
+        prop(chao, "ADBE Opacity").setValue(
+            bib.reflexo === "espelho" ? 88 : (bib.reflexo === "brilho" ? 58 : 66));
         // Brilho especular no chao, sob o carrossel
-        var brilho = forma(comp, "Brilho no chao", "elipse", W * 0.72, H * 0.1, 0, cores.destaque, 26, W / 2, yChao + H * 0.015);
+        var brilho = forma(comp, "Brilho no chao", "elipse", W * 0.72, H * 0.1, 0, cores.destaque,
+                           bib.reflexo === "brilho" ? 42 : (bib.reflexo === "espelho" ? 34 : 26),
+                           W / 2, yChao + H * 0.015);
         var blur = efeito(brilho.layer, "ADBE Gaussian Blur 2");
         if (blur) tentar(function () { blur.property(1).setValue(90); });
         tentar(function () { brilho.layer.blendingMode = BlendingMode.ADD; });
@@ -1449,6 +1521,126 @@ var CARROSSEL = (function () {
         }
         return criados;
     }
+
+    // Conferencia item a item (0.64): contagem de cards, texto igual ao
+    // pedido, fonte aplicada lida de volta, texto legivel (tamanho e
+    // opacidade) e sem espelho (escala negativa no rig/card). Falha
+    // nomeada barra o Pronto e o rollback desfaz; camada vazia ou
+    // contagem certa sozinha nunca e sucesso.
+    function lerTextoCamada(comp, nome) {
+        for (var li = 1; li <= comp.numLayers; li++) {
+            var camada = comp.layer(li);
+            if (camada.name !== nome) continue;
+            var doc = null;
+            try {
+                doc = camada.property("ADBE Text Properties")
+                            .property("ADBE Text Document").value;
+            } catch (eDoc) {}
+            var opacidade = 100;
+            try { opacidade = prop(camada, "ADBE Opacity").value; } catch (eOp) {}
+            return { texto: doc ? String(doc.text || "") : "",
+                     fonte: doc ? String(doc.font || "") : "",
+                     tamanho: doc ? Number(doc.fontSize || 0) : 0,
+                     opacidade: Number(opacidade) };
+        }
+        return null;
+    }
+    function escalaCamada(camada) {
+        try {
+            var v = prop(camada, "ADBE Scale").value;
+            return { x: Number(v[0]), y: Number(v[1]) };
+        } catch (eEsc) { return { x: 0, y: 0 }; }
+    }
+    function conferirItemAItem(pasta, cfg, renderComps, cardsPedidos, selecionadas) {
+        var falhas = [], textos = 0, fontes = [], i, li;
+        var modo = ORBE_DOMAIN.mapaModos[cfg.modoOriginal || cfg.modo] || cfg.modo;
+        var compPrincipal = renderComps.length
+            ? acharNaPastaRecursivo(pasta, renderComps[0]) : null;
+        if (modo === "slides") {
+            if (renderComps.length !== cardsPedidos)
+                falhas.push("slides " + renderComps.length + " de " + cardsPedidos);
+        } else if (compPrincipal) {
+            var criados = contarCards(compPrincipal);
+            if (criados !== cardsPedidos)
+                falhas.push("cards " + criados + " de " + cardsPedidos);
+            for (li = 1; li <= compPrincipal.numLayers; li++) {
+                var camadaRig = compPrincipal.layer(li);
+                if (!/^(Rig )?Card \d/.test(camadaRig.name)) continue;
+                var esc = escalaCamada(camadaRig);
+                if (esc.x < 0 || esc.y < 0)
+                    falhas.push(camadaRig.name + " espelhado (escala negativa)");
+                // Rig em null nao tem source: conteudo e o card filho.
+                var temConteudo = !!camadaRig.source &&
+                    !(camadaRig.source instanceof CompItem &&
+                      !camadaRig.source.numLayers);
+                if (!temConteudo && camadaRig.name.indexOf("Rig ") === 0) {
+                    for (var fi2 = 1; fi2 <= compPrincipal.numLayers; fi2++) {
+                        var filho = compPrincipal.layer(fi2);
+                        if (filho.parent === camadaRig && filho.source &&
+                            !(filho.source instanceof CompItem &&
+                              !filho.source.numLayers)) temConteudo = true;
+                    }
+                }
+                if (!temConteudo)
+                    falhas.push(camadaRig.name + " sem conteudo");
+            }
+        } else {
+            falhas.push("comp principal nao encontrada p/ conferir");
+        }
+        // Texto/fonte/legibilidade por card (painel; selecionadas nao
+        // tem headline pedida, so contagem/fonte/conteudo acima).
+        if (!selecionadas && cfg.slides &&
+            !(cfg.opcoes && cfg.opcoes.textos === false && modo !== "texto3d")) {
+            for (i = 0; i < cfg.slides.length; i++) {
+                var slide = cfg.slides[i];
+                if (!slide.headline) continue;
+                var compCard = null;
+                if (modo === "slides") {
+                    compCard = acharNaPastaRecursivo(pasta, renderComps[i]);
+                } else {
+                    var todos = descendentes(pasta, []);
+                    for (var ti = 0; ti < todos.length; ti++) {
+                        if (todos[ti] instanceof CompItem &&
+                            todos[ti].name.indexOf("Card " + pad(i + 1) + " - ") === 0) {
+                            compCard = todos[ti]; break;
+                        }
+                    }
+                }
+                if (!compCard) {
+                    falhas.push("card " + (i + 1) + " nao encontrado p/ conferir texto");
+                    continue;
+                }
+                var lido = lerTextoCamada(compCard, "Headline");
+                textos++;
+                if (!lido) {
+                    falhas.push("card " + (i + 1) + " sem camada Headline");
+                    continue;
+                }
+                if (lido.texto !== String(slide.headline))
+                    falhas.push("card " + (i + 1) + " texto diferente do pedido");
+                if (!lido.fonte)
+                    falhas.push("card " + (i + 1) + " sem fonte aplicada");
+                else {
+                    var jaFonte = false;
+                    for (var fi = 0; fi < fontes.length; fi++)
+                        if (fontes[fi] === lido.fonte) jaFonte = true;
+                    if (!jaFonte) fontes.push(lido.fonte);
+                }
+                if (!(lido.tamanho >= 14))
+                    falhas.push("card " + (i + 1) + " texto pequeno demais p/ ler");
+                if (!(lido.opacidade > 0))
+                    falhas.push("card " + (i + 1) + " texto invisivel");
+            }
+        }
+        if (falhas.length) {
+            throw erro("VERIFICACAO_FALHOU",
+                "Conferencia item a item falhou: " + falhas.join("; ") +
+                ". Nada foi dado como pronto.");
+        }
+        return { cards: cardsPedidos, textosConferidos: textos,
+                 fontesAplicadas: fontes, semEspelho: true,
+                 biblioteca: biblioteca(cfg) };
+    }
     function acharNaPastaRecursivo(pasta, nome) {
         var todos = descendentes(pasta, []), i;
         for (i = 0; i < todos.length; i++) {
@@ -1532,7 +1724,14 @@ var CARROSSEL = (function () {
                 falhas.join("; ") + ". Remova o carrossel criado e crie " +
                 "de novo; nao dei como pronto.");
         }
-        return { conferidas: compsMarcador.length, cards: esperado };
+        var conferenciaExistente = null;
+        if (esperado > 0 && compsMarcador.length) {
+            conferenciaExistente = conferirItemAItem(
+                pasta, cfg, compsMarcador, esperado,
+                cfg.fonteItens === "selecionadas");
+        }
+        return { conferidas: compsMarcador.length, cards: esperado,
+                 conferencia: conferenciaExistente };
     }
     function remover(json) {
         var dados = parse(json);
@@ -1640,6 +1839,7 @@ var CARROSSEL = (function () {
     }
     function criar(json) {
         reiniciarExpressoes();
+        fontesAplicadas = [];
         var cfg = parse(json), avisos = [];
         var operacaoId = cfg.operacaoId || ORBE_DOMAIN.operacaoId(cfg);
         var jaExiste = acharPorOperacao(operacaoId);
@@ -1651,6 +1851,7 @@ var CARROSSEL = (function () {
                 renderComps: compsExistentes,
                 conferidas: conferencia.conferidas,
                 cardsCriados: conferencia.cards,
+                conferencia: conferencia.conferencia,
                 temMidiasAtualizaveis:
                     cfg.fonteItens !== "selecionadas" &&
                     (ORBE_DOMAIN.mapaModos[cfg.modo] || cfg.modo) !== "texto3d",
@@ -1878,6 +2079,8 @@ var CARROSSEL = (function () {
                                                           renderComps[0]);
                 conferirCards(compPrincipal, cardsPedidos, "comp principal");
             }
+            var conferencia = conferirItemAItem(pastaCriada, cfg, renderComps,
+                                                cardsPedidos, selecionadas);
             if (pastaCriada) {
                 try { pastaCriada.comment = marcador(operacaoId, renderComps,
                                                      cardsPedidos); }
@@ -1885,17 +2088,32 @@ var CARROSSEL = (function () {
             }
             app.endUndoGroup();
             if (avisos.length) mensagem += "\nAvisos: " + avisos.join(" | ");
+            mensagem += " Conferido item a item: " + conferencia.cards +
+                " cards, " + conferencia.textosConferidos + " textos" +
+                (conferencia.fontesAplicadas.length
+                    ? ", fonte " + conferencia.fontesAplicadas.join("/") : "") +
+                ", sem espelho.";
             return stringify({ ok: true, message: mensagem, pasta: pastaNome,
                                operacaoId: operacaoId,
                                renderComps: renderComps, conferidas: conferidas,
                                cardsCriados: cardsPedidos,
+                               conferencia: conferencia,
                                temMidiasAtualizaveis:
                                    !selecionadas && cfg.modo !== "texto3d" });
         } catch (e) {
-            // Rollback: remove camada na comp dele e itens criados nesta chamada.
-            try { if (camadaNaCompDele) camadaNaCompDele.remove(); } catch (eCam) {}
+            // Rollback conferido (0.65): remove camada na comp dele e
+            // itens criados nesta chamada (contando p/ tras, ES3), e
+            // RELE o projeto: so diz removido se nenhum item novo
+            // restar. Residuo e nomeado, nunca sucesso fingido.
+            var camadaRestou = false;
+            if (camadaNaCompDele) {
+                try { camadaNaCompDele.remove(); } catch (eCam) {}
+                try {
+                    camadaRestou = !!(camadaNaCompDele.containingComp);
+                } catch (eCam2) { camadaRestou = false; }
+            }
+            var novos = [], ni, jaExistia;
             try {
-                var novos = [], ni, jaExistia;
                 for (ni = 1; ni <= app.project.numItems; ni++) {
                     var itemNovo = app.project.item(ni);
                     jaExistia = false;
@@ -1908,14 +2126,30 @@ var CARROSSEL = (function () {
                     try { if (novos[ni].remove) novos[ni].remove(); } catch (eRem) {}
                 }
             } catch (eRb) {}
+            var residuos = [];
+            try {
+                for (ni = 1; ni <= app.project.numItems; ni++) {
+                    var itemRestou = app.project.item(ni);
+                    for (var ri = 0; ri < novos.length; ri++) {
+                        if (novos[ri] === itemRestou) {
+                            residuos.push(itemRestou.name);
+                            break;
+                        }
+                    }
+                }
+            } catch (eConf) { residuos.push("conferencia do rollback falhou"); }
+            if (camadaRestou) residuos.push("camada na sua comp");
             try { app.endUndoGroup(); } catch (e2) {}
+            var notaRollback = residuos.length
+                ? " Rollback NAO conferiu: restou " + residuos.join(", ") +
+                  " no projeto; apague manualmente ou use Ctrl+Z."
+                : " O que tinha sido criado foi removido (rollback conferido).";
             if (e && e.code === "EXPRESSAO_INVALIDA") {
-                throw erro(e.code, e.message +
-                    " O que tinha sido criado foi removido (rollback).");
+                throw erro(e.code, e.message + notaRollback);
             }
-            if (e && e.code) throw e;
+            if (e && e.code) throw erro(e.code, e.message + notaRollback);
             throw erro("CRIAR_FALHOU", "Falhou em '" + passoAtual + "': " +
-                       String(e && e.message || e) + " O que tinha sido criado foi removido.");
+                       String(e && e.message || e) + notaRollback);
         }
     }
     function atualizarMidias(json) {
