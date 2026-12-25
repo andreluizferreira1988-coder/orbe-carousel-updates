@@ -1,15 +1,26 @@
 {
-  "name": "Alpha 0.61",
-  "version": "0.61.0",
-  "notes": "PixelOrbit Alpha 0.61: fundo transparente por padrao, sem texto espelhado, cards inteiros igual a previa, so After Effects, atualizacao sem converter variante.",
+  "name": "Alpha 0.63",
+  "version": "0.63.0",
+  "notes": "PixelOrbit Alpha 0.63: botao de contato via cep.util, download com teto durante a leitura (stream), mensagem de rollback honesta, surrogate solto nao mata o clique, apagar recursivo sem symlink, manifesto conferido contra o bundle da variante, aviso de reiniciar com dismiss por versao. So After Effects; prova no After do Andre, PT e EN.",
   "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
+  "arquivos": [
+    "CSXS/manifest.xml",
+    "client/CSInterface.js",
+    "client/domain.js",
+    "client/icon.png",
+    "client/index.html",
+    "client/main.js",
+    "client/style.css",
+    "host/hostscript.jsx"
+  ],
   "sha256": {
-    "CSXS/manifest.xml": "2adac8ede4d3a99c00d2a62ed6cc76cd59ef7b975a490ca383bbe13b1bff154b",
-    "client/index.html": "83d95d20e8fc45a1b78eed61ad79663dd1f2eea72736aabba39bff6926f87e57",
-    "client/CSInterface.js": "7a01fab0556916636ca1592bd0a2fada616013cd5a84a463443fee965bbb0f7f",
-    "client/domain.js": "c348f6622779c609d49bb8d39b8792f32b9a5b64965b831a6459b1a68e746da7",
-    "client/main.js": "038f4762f398eefd0d1e6fcde42a2b2b90c93303af93cd1d36af9ec9723624fb",
-    "client/style.css": "aff3a4769df7c194c4e26119c897d33f42677947683871a3d2932d0b9ae7b3da",
-    "host/hostscript.jsx": "ec0c3a17c35dcab6ad85b9e151b0f4a4419c7017930a6828866d9c3ce1d3451f"
+    "CSXS/manifest.xml": "63a5315263b6a075f70dc6d85c79bd1e5b08e862303446972d39ba3ca276b114",
+    "client/CSInterface.js": "fb7b66c0007a0a5bad6eb4c81d838e48cab1fb45cb5f2c65e5ad3c25f939b4a9",
+    "client/domain.js": "2bffddfc4c45e8ecd386ef1b1c4c0b31e84c08e3ea368b039b612c356132d94d",
+    "client/icon.png": "582ec2964133372d02cbe41f75a63a0b5fd9ad5da03bca68516e1e81902f9a95",
+    "client/index.html": "f0b83098711aa2a86cc93fa0e6d3b389dbc095b2ecab523af80883f2f716d803",
+    "client/main.js": "09bd119bdd4e38aa2a07a8411b44251bad6f16a6b55fc074c444686d8ba02784",
+    "client/style.css": "5414b1c372d7b64b5b7bb68146b46d106022f707a97687cc27d2aa4239d93221",
+    "host/hostscript.jsx": "ddee1841bb201393f49b9da70b892d9984bd18451de03ac376e3aa99ba57d9dc"
   }
 }
