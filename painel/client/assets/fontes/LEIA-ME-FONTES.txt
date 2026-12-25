@@ -1,0 +1,6 @@
+Fontes embutidas no PixelOrbit (Alpha 0.64)
+- Liberation Sans Bold / Liberation Serif Bold: SIL Open Font License 1.1 (ver LICENCA-Liberation.txt).
+- DejaVu Sans Bold: licenca livre DejaVu (ver LICENCA-DejaVu.txt).
+Uso no painel: previa (carregamento preguicoso, so quando escolhida).
+Uso no After Effects: pelo nome PostScript; se a fonte nao estiver instalada no sistema,
+o motor cai para Arial Bold e a conferencia item a item nomeia a fonte aplicada de verdade.
