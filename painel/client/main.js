@@ -725,7 +725,7 @@ function enviarFilaDiagnostico(automatico) {
     diagEnviando = false;
     var estado = estadoEnvioDiag();
     estado.tentativas += 1;
-    estado.ultimoErro = DOM.sanitizarTexto(e && e.message ? e.message : e);
+    estado.ultimoErro = DOM.sanitizarDiagnostico(e && e.message ? e.message : e);
     estado.proximaEm = Date.now() +
       DOM.esperaRetryDiagnostico(estado.tentativas);
     gravarEstadoEnvioDiag(estado);
@@ -1197,7 +1197,7 @@ function coletar() {
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var bib = bibliotecaAtual();
   var cfg = {
-    versao: "0.66.0",
+    versao: "0.67.0",
     biblioteca: { fundo: bib.fundo, reflexo: bib.reflexo,
                   sombra: bib.sombra, card: bib.card },
     modoLeve: !!modoLeve,
@@ -2467,8 +2467,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.66.0";
-var CA_DISPLAY = "Alpha 0.66";
+var CA_VERSION = "0.67.0";
+var CA_DISPLAY = "Alpha 0.67";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 // icon.png entra no atualizador (binario, hash dos bytes): icone novo
 // nao fica preso na instalacao antiga. Arquivo futuro: o canal declara
@@ -2751,6 +2751,9 @@ function caAutoUpdate(info, continuar) {
     (arquivos.length - fila.length) + "/" + arquivos.length + " arquivos");
   caBotoesDownload(true, false);
   function progressoDownload() {
+    // Worker que termina depois da falha nao sobrescreve o aviso de
+    // pausa ("Nada foi alterado; Continuar...") com "Baixando...".
+    if (falhou || (caDownload && caDownload.cancelado)) return;
     var feitos = arquivos.length - fila.length - emVoo;
     st.textContent = "Baixando… " + feitos + "/" + arquivos.length +
       " arquivos (" + Math.round(feitos * 100 / arquivos.length) +
