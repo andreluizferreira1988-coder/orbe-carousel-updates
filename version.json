@@ -1,16 +1,11 @@
 {
-  "name": "Alpha 0.66",
-  "version": "0.66.0",
-  "notes": "PixelOrbit Alpha 0.66: tela simples aprovada pelo Andre - tela principal em 3 passos (suas imagens ou textos, previa animada, jeito do carrossel com modo/formato/duracao) e botao Criar carrossel grande fixo embaixo. Biblioteca, fundos, reflexos, sombras, estilos, presets, fonte e galeria de modos recolhidos em Ajuste fino fechado por padrao; nenhuma funcao removida. Padrao limpo mantido: fundo transparente, sem reflexo. Tour PT/EN atualizado. So After Effects; prova no After do Andre, PT e EN.",
+  "name": "Alpha 0.67",
+  "version": "0.67.0",
+  "notes": "PixelOrbit Alpha 0.67: correcoes dos testes profundos Jest/fuzz fora do After - cache sem loop infinito, preset corrompido nao derruba o painel, sucesso so com confirmacao de verdade (resposta estranha/parcial nao vira pronto), exportar 3D aceito, previa/remover conferidos, diagnostico sem vazar e-mail/caminho e atualizador recusando arquivo duplicado so mudando maiusculas. Tela simples da 0.66 mantida (3 passos + Criar carrossel fixo, Ajuste fino recolhido), nenhuma funcao removida. Variantes oficial/TESTE/BETATESTER preservadas na atualizacao, sem converter. So After Effects; prova no After do Andre, PT e EN, pendente.",
   "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
   "arquivos": [
     "CSXS/manifest.xml",
     "client/CSInterface.js",
-    "client/domain.js",
-    "client/icon.png",
-    "client/index.html",
-    "client/main.js",
-    "client/style.css",
     "client/assets/biblioteca.json",
     "client/assets/estilos-card/contorno.svg",
     "client/assets/estilos-card/fosco.svg",
@@ -51,10 +46,15 @@
     "client/assets/sombras/dramatica.svg",
     "client/assets/sombras/nenhuma.svg",
     "client/assets/sombras/suave.svg",
+    "client/domain.js",
+    "client/icon.png",
+    "client/index.html",
+    "client/main.js",
+    "client/style.css",
     "host/hostscript.jsx"
   ],
   "sha256": {
-    "CSXS/manifest.xml": "042cb9ba98b16e37d224c31fe3d8fdc6b96a82575809c1b8c8045e855c13756d",
+    "CSXS/manifest.xml": "a2aac92058ba63ffb3011f8e203af2ce5c830c1e56109c3829dc567c9c334ca7",
     "client/CSInterface.js": "fb7b66c0007a0a5bad6eb4c81d838e48cab1fb45cb5f2c65e5ad3c25f939b4a9",
     "client/assets/biblioteca.json": "ff15510d2c4a734e74a1d742a711f86f064900ac24bc6ab04f7420a2a0c92c0a",
     "client/assets/estilos-card/contorno.svg": "6eb862f53cea32ed565233764926863f4c4dfcff6402ebf447f26c895b30857d",
@@ -96,11 +96,11 @@
     "client/assets/sombras/dramatica.svg": "77c7d12d159c3ec1f96f2e3ca9d1290a271bb64de40cf87fb6328c1b4fb9ade4",
     "client/assets/sombras/nenhuma.svg": "96865f9741bafdeba72258e6f315c6b51498bf7cbb1ba9b82f30daafd928ed17",
     "client/assets/sombras/suave.svg": "a9b0647b42e3aa30fe833132a7472921f29783ae7b03e510f514d0e6f8063f3b",
-    "client/domain.js": "1860db76475e77d7acb2d4988d6962bed958180bea6b43716eb692403098a8f6",
+    "client/domain.js": "d5e84c4764eb80592dbcf1c0e466129b324d0654175b290663d343c8aa78c607",
     "client/icon.png": "582ec2964133372d02cbe41f75a63a0b5fd9ad5da03bca68516e1e81902f9a95",
-    "client/index.html": "9d8ee457b36bf609d68fe7c48f7a6d6f17498dbdb427c3a841bf7debb13d0089",
-    "client/main.js": "804e5e03bf77cfaec6145ec8741b12428161bea987f12de33cd425404d471486",
-    "client/style.css": "8db0fd3f1cf1b9c35f7e587528a2b2956fe0a4e972b1d256bcb06bbe440945fa",
-    "host/hostscript.jsx": "2d27e54cf0d6cb248af8375a89dbf9f732f487d06dc99fafc63536c4d76126ea"
+    "client/index.html": "fdd079eb5f4b7c438f54b5f85d31f2bca2f29ee6e333f51bc9d22f2de9912f6f",
+    "client/main.js": "bcbde917ec310ef05e8de864757fd234560444cd329a642766811a70041f1f94",
+    "client/style.css": "4c1b378457173ad99452e73f9fc2ecab7d1a35a5a92a6acfbcca0f1726d08a9e",
+    "host/hostscript.jsx": "7483f21dbf81425415b75993c91d911fffd6994308fed59b690bc89975d2b704"
   }
 }
