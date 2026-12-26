@@ -1197,7 +1197,7 @@ function coletar() {
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var bib = bibliotecaAtual();
   var cfg = {
-    versao: "0.67.0",
+    versao: "0.68.0",
     biblioteca: { fundo: bib.fundo, reflexo: bib.reflexo,
                   sombra: bib.sombra, card: bib.card },
     modoLeve: !!modoLeve,
@@ -2467,8 +2467,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.67.0";
-var CA_DISPLAY = "Alpha 0.67";
+var CA_VERSION = "0.68.0";
+var CA_DISPLAY = "Alpha 0.68";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 // icon.png entra no atualizador (binario, hash dos bytes): icone novo
 // nao fica preso na instalacao antiga. Arquivo futuro: o canal declara
@@ -2531,6 +2531,12 @@ function renderChangelog(notasCanal, versaoCanal) {
   changelogMontado = true;
   var box = $("changelog");
   if (!box) return;
+  // Canal com changelog em texto (nao lista) nao pode lancar aqui:
+  // o catch do caCheckUpdate culparia a internet e o banner da
+  // atualizacao nunca apareceria. Texto vira nota unica; outro
+  // formato e ignorado e o changelog local continua.
+  if (typeof notasCanal === "string" && notasCanal) notasCanal = [notasCanal];
+  if (!Array.isArray(notasCanal)) notasCanal = [];
   var html = "";
   if (notasCanal && notasCanal.length) {
     html += "<h4>" + esc(versaoCanal || "Versão nova") + " (canal)</h4><ul>" +

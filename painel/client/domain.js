@@ -668,7 +668,9 @@
   // negativa). Item faltando = falha nomeada, nunca sucesso.
   function avaliarConferencia(itens, esperado) {
     var falhas = [], textos = 0, fontes = [];
-    itens = itens || [];
+    // Entrada corrompida (nao-lista) vira conferencia vazia/falha
+    // nomeada, nunca excecao que derruba quem chamou.
+    itens = Array.isArray(itens) ? itens : [];
     if (itens.length !== esperado)
       falhas.push("cards " + itens.length + " de " + esperado);
     itens.forEach(function (it, i) {
@@ -700,6 +702,9 @@
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.68", notas: [
+      "Correções de robustez: changelog do canal em texto (não lista) não esconde mais o banner de atualização nem finge erro de internet; conferência com registro corrompido vira falha nomeada em vez de exceção, e exportar relatório de erro com registro corrompido não derruba o painel.",
+      "Nenhuma função removida nem mudada: tela simples, motor e variantes oficial/TESTE/BETATESTER iguais aos da 0.67, sem converter na atualização."] },
     { versao: "Alpha 0.67", notas: [
       "Correções dos testes profundos fora do After (Jest/fuzz): cache sem loop infinito, preset corrompido não derruba o painel, sucesso só quando o After confirma de verdade (resposta parcial ou estranha aparece como falha/parcial, nunca como pronto), exportar 3D aceito e diagnóstico sem vazar e-mail/caminho.",
       "Atualizador mais duro contra pacote adulterado (arquivo duplicado só mudando maiúsculas é recusado) e prévia/remover conferidos antes de dizer que deu certo. Tela simples da 0.66 mantida, nenhuma função removida; variantes TESTE/BETATESTER preservadas na atualização, sem converter."] },
@@ -1421,6 +1426,9 @@
   }
   function montarRelatorioErro(meta, erros, historico, diagnostico) {
     meta = meta || {};
+    // Registro corrompido (nao-lista) nao derruba o Exportar.
+    erros = Array.isArray(erros) ? erros : [];
+    historico = Array.isArray(historico) ? historico : [];
     var linhas = [
       "PixelOrbit - relatorio de erro (gerado so com clique em Exportar)",
       "Versao: " + textoLimpo(meta.versao, 30) +
