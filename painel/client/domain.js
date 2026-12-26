@@ -29,8 +29,18 @@
     return (m === "cilindro" || m === "hexagono" || m === "texto3d" ||
             m === "circular2d") ? 3 : 2;
   }
+  function numeroFinito(v, padrao) {
+    var n = Number(v);
+    return isFinite(n) ? n : padrao;
+  }
   function tamanhoCard(W, H, aspecto) {
-    aspecto = aspecto || 0.8;
+    // Entrada corrompida (sessao/preset) nunca vira card NaN/negativo:
+    // dimensao/aspecto invalidos voltam ao formato padrao do painel.
+    W = Math.max(64, Math.min(7680, numeroFinito(W, 1080)));
+    H = Math.max(64, Math.min(7680, numeroFinito(H, 1350)));
+    aspecto = numeroFinito(aspecto, 0.8);
+    if (aspecto <= 0) aspecto = 0.8;
+    aspecto = Math.max(0.1, Math.min(4, aspecto));
     var cardH = (W > H ? H * 0.58 : H * 0.5);
     var cardW = cardH * aspecto;
     if (cardW > W * 0.54) { cardW = W * 0.54; cardH = cardW / aspecto; }
@@ -42,10 +52,15 @@
   // 16:9, 4:5, 9:16 e 1:1. Escala devolvida e a do slider
   // EscalaGlobal padrao (100% do painel = esta escala que cabe).
   function geometriaCircular(W, H, cardW, cardH, espacamento) {
+    W = Math.max(64, Math.min(7680, numeroFinito(W, 1080)));
+    H = Math.max(64, Math.min(7680, numeroFinito(H, 1080)));
+    cardW = Math.max(1, Math.min(7680, numeroFinito(cardW, 1)));
+    cardH = Math.max(1, Math.min(7680, numeroFinito(cardH, 1)));
+    espacamento = Math.max(-0.4, Math.min(1.2, numeroFinito(espacamento, 0)));
     var menor = Math.min(W, H);
     var disponivel = menor / 2 - menor * 0.02;
     var meiaDiagonal = Math.sqrt(cardW * cardW + cardH * cardH) / 2;
-    var raio = menor * 0.30 * (1 + (espacamento || 0));
+    var raio = menor * 0.30 * (1 + espacamento);
     raio = Math.max(disponivel * 0.25, Math.min(disponivel * 0.68, raio));
     var escala = (disponivel - raio) / meiaDiagonal;
     escala = Math.max(0.12, Math.min(1, escala));
@@ -62,14 +77,25 @@
     var r = String(rel || "");
     if (!/^[A-Za-z0-9_\-\.]+(\/[A-Za-z0-9_\-\.]+)*$/.test(r)) return false;
     if (r.indexOf("..") >= 0) return false;
+    // ".js" / "client/.js" nao e arquivo do painel: basename precisa
+    // ter nome antes da extensao (dotfile nao entra pelo canal).
+    var baseNome = r.split("/").pop();
+    if (baseNome.charAt(0) === "." || baseNome.indexOf(".") <= 0) return false;
     var ext = r.split(".").pop().toLowerCase();
     return EXT_ATUALIZACAO.indexOf(ext) >= 0;
   }
   function listaArquivosAtualizacao(base, declarados) {
     var saida = [], vistos = {};
-    (base || []).concat(declarados || []).forEach(function (rel) {
-      if (arquivoAtualizacaoValido(rel) && !vistos[rel] && saida.length < 80) {
-        vistos[rel] = 1; saida.push(rel);
+    // version.json corrompido: so lista de verdade entra; string/objeto/
+    // numero no lugar da lista e ignorado, nunca lanca nem vira arquivo.
+    (Array.isArray(base) ? base : [])
+      .concat(Array.isArray(declarados) ? declarados : [])
+      .forEach(function (rel) {
+      /* duplicado por caixa (Client/Main.js) sobrescreveria no
+         Windows: dedupe case-insensitive, fica o primeiro. */
+      var chave = String(rel).toLowerCase();
+      if (arquivoAtualizacaoValido(rel) && !vistos[chave] && saida.length < 80) {
+        vistos[chave] = 1; saida.push(rel);
       }
     });
     return saida;
@@ -126,12 +152,22 @@
   }
   // Normaliza qualquer resposta do host para o contrato {ok, code, message}.
   function normalizarResposta(out) {
-    if (!out || typeof out !== "object") {
+    if (!out || typeof out !== "object" || Array.isArray(out)) {
       return { ok: false, code: "HOST_SEM_RESPOSTA", message: ERROS.HOST_SEM_RESPOSTA };
     }
-    if (!out.ok) {
-      if (!out.code) out.code = "HOST_ERRO";
-      if (!out.message) out.message = mensagemErro(out.code);
+    // Sucesso so com ok === true (booleano do host). ok "sim"/1/{} de
+    // resposta corrompida/misturada e falha nomeada, nunca Pronto.
+    if (out.ok !== true) {
+      if (out.ok !== false) {
+        // ok "sim"/1/{}: resposta invalida; a mensagem dela nao e
+        // confiavel (podia dizer "Pronto") — falha nomeada generica.
+        return { ok: false, code: "HOST_SEM_RESPOSTA",
+          message: ERROS.HOST_SEM_RESPOSTA };
+      }
+      out.ok = false;
+      if (!out.code || typeof out.code !== "string") out.code = "HOST_ERRO";
+      if (!out.message || typeof out.message !== "string")
+        out.message = mensagemErro(out.code);
     }
     return out;
   }
@@ -169,11 +205,12 @@
   }
   function validarMidias(arquivos) {
     var validas = [], invalidas = [];
-    (arquivos || []).forEach(function (a) {
+    (Array.isArray(arquivos) ? arquivos : []).forEach(function (a) {
       var caminho = normalizarCaminhoMidia(
         typeof a === "string" ? a : (a && (a.path || a.caminho || "")));
       var nome = (a && a.name) || nomeArquivo(caminho) || "arquivo";
-      var tamanho = a && typeof a.size === "number" ? a.size : null;
+      var tamanho = a && typeof a.size === "number" && isFinite(a.size)
+        ? a.size : null;
       if (!caminho) { invalidas.push(nome + " (sem caminho; use o botão Buscar)"); return; }
       if (!classificarMidia(caminho)) {
         invalidas.push(nome + " (formato não aceito; use foto " + EXT_FOTO.join("/") +
@@ -189,17 +226,22 @@
     return { validas: validas, invalidas: invalidas };
   }
   function novoSlide(d) {
-    d = d || {};
-    var imagem = normalizarCaminhoMidia(d.imagem || "");
-    return { kicker: d.kicker || "", headline: d.headline || "", sub: d.sub || "",
-             tag: d.tag || "", imagem: imagem,
+    if (!d || typeof d !== "object" || Array.isArray(d)) d = {};
+    function txt(v) {
+      return (typeof v === "string" || typeof v === "number") ? String(v) : "";
+    }
+    var imagem = normalizarCaminhoMidia(
+      typeof d.imagem === "string" ? d.imagem : "");
+    return { kicker: txt(d.kicker), headline: txt(d.headline), sub: txt(d.sub),
+             tag: txt(d.tag), imagem: imagem,
              tipoMidia: imagem ? classificarMidia(imagem) : "" };
   }
   // Quantidade automatica: a quantidade de arquivos define a de cards.
   // Puro: recebe os slides atuais e devolve {slides, resultado} sem mutar
   // a lista de entrada (o painel troca o estado pelo retorno).
   function aplicarMidias(slidesAtuais, arquivos, indiceAlvo, modoConjunto) {
-    var slides = (slidesAtuais || []).map(novoSlide);
+    var slides = (Array.isArray(slidesAtuais) ? slidesAtuais : [])
+      .slice(0, MAX_CARDS).map(novoSlide);
     function qtd() {
       return slides.filter(function (s) { return s.imagem && s.imagem.trim(); }).length;
     }
@@ -228,7 +270,8 @@
       resultado.removidos = Math.max(0, antigos.length - lista.length);
       resultado.aplicadas = lista.length;
     } else {
-      var inicio = Math.max(0, Math.min(indiceAlvo || 0, slides.length));
+      var inicio = Math.max(0, Math.min(
+        Math.floor(numeroFinito(indiceAlvo, 0)), slides.length));
       lista.forEach(function (caminho, k) {
         var pos = inicio + k;
         if (pos >= MAX_CARDS) { resultado.excedentes++; return; }
@@ -242,8 +285,12 @@
     return { slides: slides, resultado: resultado };
   }
   function reordenar(slidesAtuais, de, para) {
-    var slides = (slidesAtuais || []).map(novoSlide);
-    if (de === para || de < 0 || para < 0 || de >= slides.length || para >= slides.length) {
+    var slides = (Array.isArray(slidesAtuais) ? slidesAtuais : [])
+      .map(novoSlide);
+    if (!isFinite(de) || !isFinite(para) ||
+        Math.floor(de) !== de || Math.floor(para) !== para ||
+        de === para || de < 0 || para < 0 ||
+        de >= slides.length || para >= slides.length) {
       return { slides: slides, moveu: false };
     }
     var item = slides.splice(de, 1)[0];
@@ -280,7 +327,13 @@
   }
 
   function versaoMaior(a, b) {
-    var pa = String(a || "0").split("."), pb = String(b || "0").split("."), i;
+    // Versao do canal fora do formato x[.y[.z]] numerico nao oferece
+    // atualizacao (fail-closed), em vez de comparar NaN e fingir nova.
+    var va = String(a == null ? "" : a).trim();
+    var vb = String(b == null ? "" : b).trim();
+    if (!/^\d+(\.\d+){0,2}$/.test(va) || !/^\d+(\.\d+){0,2}$/.test(vb))
+      return false;
+    var pa = va.split("."), pb = vb.split("."), i;
     for (i = 0; i < 3; i++) {
       var na = parseInt(pa[i] || "0", 10), nb = parseInt(pb[i] || "0", 10);
       if (na > nb) return true;
@@ -379,9 +432,9 @@
   // abas; alvo e um seletor do painel real. Trial so e explicado na
   // variante betatester (oficial/teste nao veem texto de trial/venda).
   function tourIdioma(locale) {
-    var loc = String(locale || "");
+    var loc = String(locale || "").trim();
     if (!loc) return "pt"; // sem locale do host, o painel e pt-BR
-    return /^pt/i.test(loc) ? "pt" : "en";
+    return /^pt(?:[-_]|$)/i.test(loc) ? "pt" : "en";
   }
   var TOUR_TEXTOS = {
     pt: {
@@ -623,6 +676,8 @@
       if (!it || !it.temConteudo) { falhas.push(rotulo + " sem conteudo"); return; }
       if (it.escalaX < 0 || it.escalaY < 0)
         falhas.push(rotulo + " espelhado (escala negativa)");
+      else if (!isFinite(it.escalaX) || !isFinite(it.escalaY))
+        falhas.push(rotulo + " escala nao conferida");
       if (it.textoEsperado) {
         textos++;
         if (it.texto !== it.textoEsperado)
@@ -645,6 +700,9 @@
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.67", notas: [
+      "Correções dos testes profundos fora do After (Jest/fuzz): cache sem loop infinito, preset corrompido não derruba o painel, sucesso só quando o After confirma de verdade (resposta parcial ou estranha aparece como falha/parcial, nunca como pronto), exportar 3D aceito e diagnóstico sem vazar e-mail/caminho.",
+      "Atualizador mais duro contra pacote adulterado (arquivo duplicado só mudando maiúsculas é recusado) e prévia/remover conferidos antes de dizer que deu certo. Tela simples da 0.66 mantida, nenhuma função removida; variantes TESTE/BETATESTER preservadas na atualização, sem converter."] },
     { versao: "Alpha 0.66", notas: [
       "Tela simples: escolher imagens ou textos, ver a prévia e clicar em Criar carrossel. Biblioteca, fundos, reflexos, sombras, estilos, presets e fonte foram para o Ajuste fino recolhido, sem poluir a tela — as funções continuam todas lá dentro, com o padrão limpo de sempre (fundo transparente, sem reflexo).",
       "Abas principais são Carrossel, Cards e Texto 3D; Finalizar, Atualizações e Correções ficam menores embaixo. Nada mudou no motor: mesmo carrossel, mesma conferência item a item."] },
@@ -739,7 +797,10 @@
     "graderadial", "grademorph", "gradeesfera", "screenwall",
     "sequenciador", "textcarousel"];
   function textoLimpo(v, max) {
-    return String(v == null ? "" : v).slice(0, max || 300);
+    // Objeto/array de estado corrompido nao vira "[object Object]" na tela.
+    if (typeof v !== "string" && typeof v !== "number" &&
+        typeof v !== "boolean") return "";
+    return String(v).slice(0, max || 300);
   }
   function montarPreset(nome, cfg) {
     cfg = cfg || {};
@@ -762,7 +823,9 @@
             sombra: cfg.premium && cfg.premium.sombra,
             material: cfg.premium && cfg.premium.material }),
         avancado: cfg.avancado || {}, midiaOpcoes: cfg.midiaOpcoes || {},
-        slides: (cfg.slides || []).slice(0, MAX_CARDS).map(function (s) {
+        slides: (Array.isArray(cfg.slides) ? cfg.slides : [])
+          .slice(0, MAX_CARDS).map(function (s) {
+          if (!s || typeof s !== "object" || Array.isArray(s)) s = {};
           return { kicker: textoLimpo(s.kicker, 80),
                    headline: textoLimpo(s.headline, 200),
                    sub: textoLimpo(s.sub, 300), tag: textoLimpo(s.tag, 60),
@@ -793,8 +856,11 @@
   // Diagnostico sem dado pessoal: tira caminhos de arquivo e nomes entre
   // aspas (comp/clipe/camada) de qualquer texto que va para o relatorio.
   function sanitizarDiagnostico(texto) {
-    return String(texto == null ? "" : texto)
+    return String(texto == null ? "" : texto).slice(0, 20000)
+      .replace(/[\w.+-]{1,64}@[\w-]{1,63}\.[\w.]{1,63}/g, "[email]")
       .replace(/\b(?:github_pat_|ghp_|gho_|ghu_|ghs_|ghr_)[A-Za-z0-9_]+/g, "[chave]")
+      .replace(/\bBearer\s+[A-Za-z0-9._\-]+/gi, "Bearer [chave]")
+      .replace(/\b(token|api[_-]?key|senha|password)\s*[:=]\s*[^\s"']+/gi, "$1=[chave]")
       .replace(/[A-Za-z]:\\[^\s"']+/g, "[caminho]")
       .replace(/\/(?:Users|home|Volumes|tmp|var)\/[^\s"']+/g, "[caminho]")
       .replace(/'[^']{2,80}'/g, "'[nome]'")
@@ -805,7 +871,14 @@
   // Cache LRU p/ previa/resultado (0.65: estatisticas reais de
   // acerto/erro p/ diagnostico; API get/set/limpar/tamanho intacta).
   function criarCache(maxItens) {
-    var mapa = {}, ordem = [], acertos = 0, erros = 0, expulsos = 0;
+    // Teto invalido (negativo/fracionario/NaN) nao trava o painel em
+    // loop de expulsao nem expulsa tudo: inteiro >= 1, padrao 12.
+    // Mapa sem prototipo: chave "toString"/"__proto__" (caminho de
+    // midia corrompido) nao finge acerto herdado de Object.
+    maxItens = Math.floor(numeroFinito(maxItens, 12));
+    if (maxItens < 1) maxItens = 12;
+    var mapa = Object.create(null), ordem = [], acertos = 0, erros = 0,
+        expulsos = 0;
     return {
       get: function (chave) {
         if (!(chave in mapa)) { erros++; return undefined; }
@@ -818,14 +891,14 @@
       set: function (chave, valor) {
         if (chave in mapa) ordem = ordem.filter(function (c) { return c !== chave; });
         mapa[chave] = valor; ordem.push(chave);
-        while (ordem.length > (maxItens || 12)) {
+        while (ordem.length > maxItens) {
           delete mapa[ordem.shift()]; expulsos++;
         }
       },
-      limpar: function () { mapa = {}; ordem = []; },
+      limpar: function () { mapa = Object.create(null); ordem = []; },
       tamanho: function () { return ordem.length; },
       stats: function () {
-        return { itens: ordem.length, maxItens: maxItens || 12,
+        return { itens: ordem.length, maxItens: maxItens,
                  acertos: acertos, erros: erros, expulsos: expulsos };
       }
     };
@@ -945,7 +1018,8 @@
       "Confira a internet e tente de novo; nada foi alterado."]
   };
   function diagnosticarErro(codigo) {
-    var c = String(codigo || "HOST_ERRO");
+    var c = (typeof codigo === "string" && /^[A-Z][A-Z0-9_]*$/.test(codigo))
+      ? codigo : "HOST_ERRO";
     var par = CAUSAS[c] || CAUSAS.HOST_ERRO;
     return { codigo: c, causa: par[0], conserto: par[1],
              mensagem: mensagemErro(c) };
@@ -986,7 +1060,8 @@
     cfg.duracao = numeroEntre(cfg.duracao, 1, 120, 8);
     cfg.largura = Math.round(numeroEntre(cfg.largura, 64, 7680, 1080));
     cfg.altura = Math.round(numeroEntre(cfg.altura, 64, 7680, 1350));
-    var cores = (cfg.cores && typeof cfg.cores === "object") ? cfg.cores : {};
+    var cores = (cfg.cores && typeof cfg.cores === "object" &&
+                 !Array.isArray(cfg.cores)) ? cfg.cores : {};
     ["fundo", "texto", "destaque"].forEach(function (k) {
       if (!corValida(cores[k])) {
         if (cores[k] !== undefined) descartados.push("cor " + k + " invalida");
@@ -1132,21 +1207,49 @@
       card: bib.card
     };
   }
+  function historicoEstiloLimpo(historico) {
+    // Estado corrompido (contagens como string, total texto, contagem
+    // negativa) e reconstruido limpo; aprender nunca lanca.
+    var limpo = { total: 0, contagens: {} };
+    if (!historico || typeof historico !== "object" ||
+        Array.isArray(historico)) return limpo;
+    var total = Math.floor(numeroFinito(historico.total, 0));
+    limpo.total = total > 0 ? total : 0;
+    var contagens = (historico.contagens &&
+      typeof historico.contagens === "object" &&
+      !Array.isArray(historico.contagens)) ? historico.contagens : {};
+    CAMPOS_ESTILO.forEach(function (campo) {
+      var bruto = contagens[campo];
+      if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) return;
+      var campoLimpo = {};
+      Object.keys(bruto).slice(0, 40).forEach(function (valor) {
+        var n = Math.floor(numeroFinito(bruto[valor], 0));
+        if (valor && valor.length <= 80 && n > 0) campoLimpo[valor] = n;
+      });
+      if (Object.keys(campoLimpo).length) limpo.contagens[campo] = campoLimpo;
+    });
+    return limpo;
+  }
   function aprenderEstilo(historico, cfg) {
-    var h = (historico && typeof historico === "object" &&
-             historico.contagens) ? historico : { total: 0, contagens: {} };
+    var h = historicoEstiloLimpo(historico);
     var escolha = estiloDeConfig(cfg);
     CAMPOS_ESTILO.forEach(function (campo) {
       if (!h.contagens[campo]) h.contagens[campo] = {};
       var valor = escolha[campo];
       h.contagens[campo][valor] = (h.contagens[campo][valor] || 0) + 1;
     });
-    h.total = (h.total || 0) + 1;
+    h.total += 1;
     return h;
   }
   function sugerirEstilo(historico) {
-    if (!historico || !(historico.total >= 3) || !historico.contagens)
-      return null;
+    var h = historicoEstiloLimpo(historico);
+    if (h.total < 3) return null;
+    // Sugestao incompleta (campo sem vencedor por estado corrompido)
+    // nao habilita "Meu estilo" com modo/formato nulos.
+    for (var ci = 0; ci < CAMPOS_ESTILO.length; ci++) {
+      if (!h.contagens[CAMPOS_ESTILO[ci]]) return null;
+    }
+    historico = h;
     var sugestao = { total: historico.total };
     CAMPOS_ESTILO.forEach(function (campo) {
       var contagens = historico.contagens[campo] || {};
@@ -1440,20 +1543,26 @@
   }
   // Retry com espera crescente e teto (fila offline nao martela rede).
   function esperaRetryDiagnostico(tentativas) {
-    var n = Math.max(0, Math.min(6, Number(tentativas) || 0));
+    var n = Math.max(0, Math.min(6,
+      Math.floor(numeroFinito(tentativas, 0))));
     return Math.min(15 * 60 * 1000, 15000 * Math.pow(2, n));
   }
 
   // Script painel->host seguro (0.63): surrogate solto fazia
   // encodeURIComponent lancar URIError e matar o clique sem status.
   function montarScriptHost(fn, payload) {
+    // So funcao CARROSSEL_* conhecida do motor; nome invalido lanca aqui
+    // e o painel traduz p/ HOST_INDISPONIVEL, sem mandar script quebrado
+    // (nem nome concatenado) pro evalScript.
+    if (!/^CARROSSEL_[A-Za-z0-9]+$/.test(String(fn || "")))
+      throw new Error("funcao de host invalida: " + String(fn || ""));
     var json = JSON.stringify(payload || {})
       .replace(/\\ud[89ab][0-9a-f]{2}\\ud[c-f][0-9a-f]{2}/gi,
                function (m) { return "\u0001" + m.slice(1); })
       .replace(/\\ud[89ab][0-9a-f]{2}/gi, "\\ufffd")
       .replace(/\\ud[c-f][0-9a-f]{2}/gi, "\\ufffd")
       .replace(/\u0001/g, "\\");
-    return String(fn).replace(/[^A-Za-z0-9_]/g, "") +
+    return String(fn) +
       '(decodeURIComponent("' + encodeURIComponent(json) + '"))';
   }
 
