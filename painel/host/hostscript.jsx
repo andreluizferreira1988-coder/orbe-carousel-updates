@@ -1,4 +1,4 @@
-// PixelOrbit Carousel Studio Alpha 0.66 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
+// PixelOrbit Carousel Studio Alpha 0.67 (identificadores internos ORBE_* mantidos) - motor ExtendScript (ES3)
 // Plugin separado do PixelFlow. Modos: cilindro, hexagono, linear (Apple),
 // texto3d e slides. Expressoes universais (indice, nao nome localizado).
 // Referencias de comportamento estudadas: tutoriais publicos de carrossel 3D /
@@ -70,10 +70,18 @@ var CARROSSEL = (function () {
                     m === "texto3d" || m === "circular2d") ? 3 : 2;
         },
         geometriaCircular: function (W, H, cardW, cardH, espacamento) {
+            // Mesmo saneamento do domain.js: entrada corrompida nao
+            // vira raio/escala NaN nem espacamento que inverte o anel.
+            W = isFinite(W) ? Math.max(64, Math.min(7680, W)) : 1080;
+            H = isFinite(H) ? Math.max(64, Math.min(7680, H)) : 1080;
+            cardW = isFinite(cardW) && cardW > 0 ? Math.min(7680, cardW) : 1;
+            cardH = isFinite(cardH) && cardH > 0 ? Math.min(7680, cardH) : 1;
+            espacamento = isFinite(espacamento)
+                ? Math.max(-0.4, Math.min(1.2, espacamento)) : 0;
             var menor = Math.min(W, H);
             var disponivel = menor / 2 - menor * 0.02;
             var meiaDiagonal = Math.sqrt(cardW * cardW + cardH * cardH) / 2;
-            var raio = menor * 0.30 * (1 + (espacamento || 0));
+            var raio = menor * 0.30 * (1 + espacamento);
             raio = Math.max(disponivel * 0.25,
                             Math.min(disponivel * 0.68, raio));
             var escala = (disponivel - raio) / meiaDiagonal;
@@ -82,7 +90,10 @@ var CARROSSEL = (function () {
                      escalaPct: Math.round(escala * 1000) / 10 };
         },
         tamanhoCard: function (W, H, aspecto) {
-            aspecto = aspecto || 0.8;
+            W = isFinite(W) ? Math.max(64, Math.min(7680, W)) : 1080;
+            H = isFinite(H) ? Math.max(64, Math.min(7680, H)) : 1350;
+            aspecto = isFinite(aspecto) && aspecto > 0 ? aspecto : 0.8;
+            aspecto = Math.max(0.1, Math.min(4, aspecto));
             var cardH = (W > H ? H * 0.58 : H * 0.5);
             var cardW = cardH * aspecto;
             if (cardW > W * 0.54) { cardW = W * 0.54; cardH = cardW / aspecto; }
@@ -1825,9 +1836,24 @@ var CARROSSEL = (function () {
                 msgRemover += " Mantive " + footageReusada.length +
                     " midia(s) importada(s) que voce reusou fora do carrossel.";
             }
-            if (dados.operacaoId && acharPorOperacao(dados.operacaoId)) {
+            // Leitura de volta por identidade (vale tambem removendo
+            // pelo nome, sem operacaoId): item que nao saiu do projeto
+            // nao vira "removido" fingido.
+            var restou = [];
+            for (i = 1; i <= app.project.numItems; i++) {
+                var itemRestou = app.project.item(i);
+                if (!estaNoConjunto(itemRestou)) continue;
+                var ehMantida = false;
+                for (j = 0; j < footageReusada.length; j++) {
+                    if (footageReusada[j] === itemRestou) ehMantida = true;
+                }
+                if (!ehMantida) restou.push(itemRestou.name);
+            }
+            if (restou.length) {
                 throw erro("VERIFICACAO_FALHOU",
-                    "Removi, mas ainda achei resto do carrossel no projeto. Confira e tente de novo.");
+                    "Tentei remover, mas ainda achei no projeto: " +
+                    restou.join(", ") + ". Confira e tente de novo; " +
+                    "nao dei a remocao como pronta.");
             }
             return stringify({ ok: true, removidos: removidos,
                 mantidas: footageReusada.length, message: msgRemover });
@@ -1893,6 +1919,47 @@ var CARROSSEL = (function () {
             throw erro("DADOS_INVALIDOS",
                 "Maximo de 12 cards nesta versao (vieram " +
                 cfg.slides.length + "). Nada foi criado.");
+        }
+        // Estrutura/numeros corrompidos (sessao/preset) recusam ou
+        // voltam a faixa do painel ANTES de criar: slide nulo, cor nao
+        // hex, espacamento que inverte o anel e slider NaN nao nascem
+        // como carrossel quebrado dado como pronto.
+        if (!cfg.opcoes || typeof cfg.opcoes !== "object") cfg.opcoes = {};
+        if (!cfg.premium || typeof cfg.premium !== "object") cfg.premium = {};
+        if (!cfg.avancado || typeof cfg.avancado !== "object") cfg.avancado = {};
+        if (cfg.slides) {
+            for (var sli = 0; sli < cfg.slides.length; sli++) {
+                if (!cfg.slides[sli] || typeof cfg.slides[sli] !== "object") {
+                    throw erro("DADOS_INVALIDOS",
+                        "Card " + (sli + 1) + " chegou invalido do painel. " +
+                        "Feche e abra o painel. Nada foi criado.");
+                }
+            }
+        }
+        var corOk = /^#[0-9a-fA-F]{6}$/;
+        if (!corOk.test(String(cfg.cores.fundo)) ||
+            !corOk.test(String(cfg.cores.texto)) ||
+            !corOk.test(String(cfg.cores.destaque))) {
+            throw erro("DADOS_INVALIDOS",
+                "Cores fora do formato #rrggbb. Confira o estilo no " +
+                "painel. Nada foi criado.");
+        }
+        cfg.cardAspecto = isFinite(cfg.cardAspecto) && cfg.cardAspecto > 0
+            ? Math.max(0.1, Math.min(4, cfg.cardAspecto)) : 0.8;
+        cfg.espacamento = isFinite(cfg.espacamento)
+            ? Math.max(-0.4, Math.min(1.2, cfg.espacamento)) : 0;
+        cfg.pausa = isFinite(cfg.pausa)
+            ? Math.max(0, Math.min(0.95, cfg.pausa)) : 0.55;
+        cfg.giro = isFinite(cfg.giro) && cfg.giro !== 0
+            ? Math.max(-4, Math.min(4, cfg.giro)) : 1;
+        var camposAvancado = ["escalaGlobal", "escalaFundo",
+            "opacidadeFundo", "inclinacao", "inicioPct", "fimPct"];
+        for (var cai = 0; cai < camposAvancado.length; cai++) {
+            var campoAv = camposAvancado[cai];
+            if (cfg.avancado[campoAv] != null &&
+                !isFinite(cfg.avancado[campoAv])) {
+                delete cfg.avancado[campoAv];
+            }
         }
         cacheMidia = {};
         cfg._cores = { fundo: hex(cfg.cores.fundo), texto: hex(cfg.cores.texto),
@@ -2603,8 +2670,22 @@ var CARROSSEL = (function () {
     function previewRestaurar(json) {
         var dados = parse(json);
         var comp = acharItem(dados.comp);
-        if (comp && dados.fatorAnterior) {
-            tentar(function () { comp.resolutionFactor = dados.fatorAnterior; });
+        if (!comp || !(comp instanceof CompItem)) {
+            throw erro("SEM_COMP",
+                "Nao achei a comp do preview p/ restaurar a resolucao.");
+        }
+        var fator = dados.fatorAnterior;
+        if (!fator || !isFinite(fator[0]) || !isFinite(fator[1]) ||
+            fator[0] <= 0 || fator[1] <= 0) {
+            throw erro("DADOS_INVALIDOS",
+                "Fator de resolucao invalido p/ restaurar o preview.");
+        }
+        comp.resolutionFactor = [fator[0], fator[1]];
+        var lido = null;
+        try { lido = comp.resolutionFactor; } catch (eLido) {}
+        if (!lido || lido[0] !== fator[0] || lido[1] !== fator[1]) {
+            throw erro("VERIFICACAO_FALHOU",
+                "Nao confirmei a resolucao restaurada da comp do preview.");
         }
         return stringify({ ok: true, message: "Resolucao da comp restaurada." });
     }
