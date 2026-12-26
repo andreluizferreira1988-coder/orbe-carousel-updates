@@ -1,7 +1,7 @@
 {
-  "name": "Alpha 0.67",
-  "version": "0.67.0",
-  "notes": "PixelOrbit Alpha 0.67: correcoes dos testes profundos Jest/fuzz fora do After - cache sem loop infinito, preset corrompido nao derruba o painel, sucesso so com confirmacao de verdade (resposta estranha/parcial nao vira pronto), exportar 3D aceito, previa/remover conferidos, diagnostico sem vazar e-mail/caminho e atualizador recusando arquivo duplicado so mudando maiusculas. Tela simples da 0.66 mantida (3 passos + Criar carrossel fixo, Ajuste fino recolhido), nenhuma funcao removida. Variantes oficial/TESTE/BETATESTER preservadas na atualizacao, sem converter. So After Effects; prova no After do Andre, PT e EN, pendente.",
+  "name": "Alpha 0.68",
+  "version": "0.68.0",
+  "notes": "PixelOrbit Alpha 0.68: correcoes de robustez - changelog do canal em texto (nao lista) nao esconde mais o banner de atualizacao nem finge erro de internet; conferencia com registro corrompido vira falha nomeada em vez de excecao e exportar relatorio de erro com registro corrompido nao derruba o painel. Nenhuma funcao removida nem mudada: tela simples, motor e variantes oficial/TESTE/BETATESTER iguais aos da 0.67, sem converter na atualizacao. So After Effects; prova no After do Andre, PT e EN, pendente.",
   "page": "https://github.com/andreluizferreira1988-coder/orbe-carousel-updates",
   "arquivos": [
     "CSXS/manifest.xml",
@@ -54,7 +54,7 @@
     "host/hostscript.jsx"
   ],
   "sha256": {
-    "CSXS/manifest.xml": "a2aac92058ba63ffb3011f8e203af2ce5c830c1e56109c3829dc567c9c334ca7",
+    "CSXS/manifest.xml": "fd983cf4ab1ad2c5b2d3931085236c7159dc841f498fd320ed0a5a41243791e3",
     "client/CSInterface.js": "fb7b66c0007a0a5bad6eb4c81d838e48cab1fb45cb5f2c65e5ad3c25f939b4a9",
     "client/assets/biblioteca.json": "ff15510d2c4a734e74a1d742a711f86f064900ac24bc6ab04f7420a2a0c92c0a",
     "client/assets/estilos-card/contorno.svg": "6eb862f53cea32ed565233764926863f4c4dfcff6402ebf447f26c895b30857d",
@@ -96,11 +96,11 @@
     "client/assets/sombras/dramatica.svg": "77c7d12d159c3ec1f96f2e3ca9d1290a271bb64de40cf87fb6328c1b4fb9ade4",
     "client/assets/sombras/nenhuma.svg": "96865f9741bafdeba72258e6f315c6b51498bf7cbb1ba9b82f30daafd928ed17",
     "client/assets/sombras/suave.svg": "a9b0647b42e3aa30fe833132a7472921f29783ae7b03e510f514d0e6f8063f3b",
-    "client/domain.js": "d5e84c4764eb80592dbcf1c0e466129b324d0654175b290663d343c8aa78c607",
+    "client/domain.js": "61cfb3b4e8fff8955690c1f1edbf944c4f49ce39fc8c7c65635e7ecbcb52d7f6",
     "client/icon.png": "582ec2964133372d02cbe41f75a63a0b5fd9ad5da03bca68516e1e81902f9a95",
-    "client/index.html": "fdd079eb5f4b7c438f54b5f85d31f2bca2f29ee6e333f51bc9d22f2de9912f6f",
-    "client/main.js": "bcbde917ec310ef05e8de864757fd234560444cd329a642766811a70041f1f94",
-    "client/style.css": "4c1b378457173ad99452e73f9fc2ecab7d1a35a5a92a6acfbcca0f1726d08a9e",
-    "host/hostscript.jsx": "7483f21dbf81425415b75993c91d911fffd6994308fed59b690bc89975d2b704"
+    "client/index.html": "c74ca947ec862eaa7cdaf034a2d95c91695359b9f7df0469cdf0a478e645e4cc",
+    "client/main.js": "a9f4902b7f0c844f424ee9771de8b27eb1bd576075a3deb9cfe9f7b8621e7728",
+    "client/style.css": "35cacdef642c5260af6d53f4b7a39a19329027d5087a915db09edd8b67d51985",
+    "host/hostscript.jsx": "acae93c541eebecec756e844f4dcafdb85867e6dabe9040068d20ec09a88f64d"
   }
 }
