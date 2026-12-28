@@ -641,7 +641,7 @@
   function normalizarBiblioteca(bruto, legado) {
     var b = bruto || {}, l = legado || {};
     var fundo = idBiblioteca(BIBLIOTECA.fundos, b.fundo,
-      l.fundoComp ? "solido" : "transparente");
+      boolEstado(l.fundoComp, false) ? "solido" : "transparente");
     var reflexo = idBiblioteca(BIBLIOTECA.reflexos, b.reflexo,
       l.reflexo === true ? "chao-suave" : "nenhum");
     var sombra = idBiblioteca(BIBLIOTECA.sombras, b.sombra,
@@ -702,6 +702,9 @@
   // Changelog local (aba Atualizacoes). O canal pode mandar o dele em
   // info.changelog (lista de textos); aqui fica o da versao instalada.
   var CHANGELOG = [
+    { versao: "Alpha 0.69", notas: [
+      "Auditoria com as skills novas: preset/sessão com \"false\" não liga mais opção ao contrário (contador, fundo, premium e afins respeitam o desligado), e seção de preset importado só aceita chave conhecida com tipo conferido — chave estranha ou perigosa fica fora.",
+      "Nenhuma função removida nem mudada: tela simples de 3 passos, motor e variantes oficial/TESTE/BETATESTER iguais aos da 0.68, sem converter na atualização. Só After Effects, PT/EN; prova no After do André pendente."] },
     { versao: "Alpha 0.68", notas: [
       "Correções de robustez: changelog do canal em texto (não lista) não esconde mais o banner de atualização nem finge erro de internet; conferência com registro corrompido vira falha nomeada em vez de exceção, e exportar relatório de erro com registro corrompido não derruba o painel.",
       "Nenhuma função removida nem mudada: tela simples, motor e variantes oficial/TESTE/BETATESTER iguais aos da 0.67, sem converter na atualização."] },
@@ -801,6 +804,35 @@
     "circular2d", "exponencial", "caminho", "grade", "slides",
     "graderadial", "grademorph", "gradeesfera", "screenwall",
     "sequenciador", "textcarousel"];
+  /* Booleano de preset/sessao importado ou corrompido: "false"/0/false
+     e falso, "true"/1/true e verdadeiro, resto cai no padrao. Sem isto
+     a string "false" (truthy) ligava opcoes/premium ao contrario
+     (variante do bug corrigido na PixelMatrix 0.35). */
+  function boolEstado(v, padrao) {
+    if (v === true || v === 1 || v === "true") return true;
+    if (v === false || v === 0 || v === "false") return false;
+    return padrao;
+  }
+  /* Secao de preset (opcoes/premium/avancado/midiaOpcoes/cores): so
+     chave conhecida entra, com tipo conferido. Antes a secao crua do
+     JSON importado passava inteira (chave estranha/__proto__, texto
+     gigante, "false" ligando checkbox no aplicarConfig). */
+  function secaoPreset(bruto, bools, textos, numeros) {
+    var b = (bruto && typeof bruto === "object" && !Array.isArray(bruto))
+      ? bruto : {};
+    var out = {};
+    (bools || []).forEach(function (k) {
+      if (b[k] !== undefined) out[k] = boolEstado(b[k], false);
+    });
+    (textos || []).forEach(function (k) {
+      if (typeof b[k] === "string") out[k] = b[k].slice(0, 60);
+    });
+    (numeros || []).forEach(function (k) {
+      var n = Number(b[k]);
+      if (b[k] !== undefined && isFinite(n)) out[k] = n;
+    });
+    return out;
+  }
   function textoLimpo(v, max) {
     // Objeto/array de estado corrompido nao vira "[object Object]" na tela.
     if (typeof v !== "string" && typeof v !== "number" &&
@@ -819,15 +851,26 @@
         pausa: cfg.pausa, espacamento: cfg.espacamento,
         largura: cfg.largura, altura: cfg.altura, duracao: cfg.duracao,
         animacao: cfg.animacao, giro: cfg.giro, cardAspecto: cfg.cardAspecto,
-        estilo: cfg.estilo, cores: cfg.cores || {},
+        estilo: cfg.estilo,
+        cores: secaoPreset(cfg.cores, [], ["fundo", "texto", "destaque"]),
         handle: textoLimpo(cfg.handle, 60), fonte: cfg.fonte,
-        opcoes: cfg.opcoes || {}, premium: cfg.premium || {},
+        opcoes: secaoPreset(cfg.opcoes,
+          ["contador", "progresso", "arrasta", "loop", "verso", "nulls",
+           "alinharCentro", "textos", "fundoComp", "moldura"]),
+        premium: secaoPreset(cfg.premium,
+          ["ativo", "sombra", "reflexo", "dof", "motionBlur", "espessura",
+           "cameraViva", "grao"],
+          ["material", "render3d"], ["curvatura"]),
         biblioteca: normalizarBiblioteca(cfg.biblioteca,
           { fundoComp: cfg.opcoes && cfg.opcoes.fundoComp,
             reflexo: cfg.premium && cfg.premium.reflexo,
             sombra: cfg.premium && cfg.premium.sombra,
             material: cfg.premium && cfg.premium.material }),
-        avancado: cfg.avancado || {}, midiaOpcoes: cfg.midiaOpcoes || {},
+        avancado: secaoPreset(cfg.avancado, [], [],
+          ["escalaGlobal", "escalaFundo", "opacidadeFundo", "inclinacao",
+           "inicioPct", "fimPct"]),
+        midiaOpcoes: secaoPreset(cfg.midiaOpcoes, ["audioVideo"], [],
+          ["videoDuracao"]),
         slides: (Array.isArray(cfg.slides) ? cfg.slides : [])
           .slice(0, MAX_CARDS).map(function (s) {
           if (!s || typeof s !== "object" || Array.isArray(s)) s = {};
@@ -1056,7 +1099,12 @@
       return { ok: false, recuperado: false, config: null,
                descartados: ["sessao nao e um objeto"] };
     var cfg = {};
-    Object.keys(d).forEach(function (k) { cfg[k] = d[k]; });
+    Object.keys(d).forEach(function (k) {
+      if (k === "__proto__" || k === "constructor" || k === "prototype") {
+        descartados.push("chave perigosa " + k); return;
+      }
+      cfg[k] = d[k];
+    });
     if (MODOS.indexOf(cfg.modo) < 0) {
       if (cfg.modo !== undefined) descartados.push("modo desconhecido");
       cfg.modo = "coverflow";
@@ -1592,6 +1640,7 @@
     varianteCanalCompativel: varianteCanalCompativel,
     preservarVariante: preservarVariante,
     MODOS: MODOS, montarPreset: montarPreset, validarPreset: validarPreset,
+    boolEstado: boolEstado,
     sanitizarDiagnostico: sanitizarDiagnostico, criarCache: criarCache,
     tourIdioma: tourIdioma, TOUR_TEXTOS: TOUR_TEXTOS, tourPassos: tourPassos,
     MAPA_MODOS: MAPA_MODOS, modoCanonico: modoCanonico,

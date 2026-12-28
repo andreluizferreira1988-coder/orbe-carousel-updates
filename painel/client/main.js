@@ -1197,7 +1197,7 @@ function coletar() {
   if (!(duracao >= 1 && duracao <= 120)) duracao = 8;
   var bib = bibliotecaAtual();
   var cfg = {
-    versao: "0.68.0",
+    versao: "0.69.0",
     biblioteca: { fundo: bib.fundo, reflexo: bib.reflexo,
                   sombra: bib.sombra, card: bib.card },
     modoLeve: !!modoLeve,
@@ -1349,7 +1349,7 @@ function setValor(id, valor) {
 }
 function setCheck(id, valor) {
   var el = $(id);
-  if (el && valor !== undefined) el.checked = !!valor;
+  if (el && valor !== undefined) el.checked = DOM.boolEstado(valor, false);
 }
 // Aplica uma configuracao (restaurar sessao ou preset) na interface.
 // Preset nao traz midias: as atuais sao preservadas por posicao.
@@ -2467,8 +2467,8 @@ function aplicarModoLeve(ligado, avisar) {
 // mostra faixa no topo e o botao baixa os arquivos do painel, confere o
 // SHA-256 de cada um (mapa "sha256" do version.json) ANTES de gravar qualquer
 // coisa, faz backup fora de CEP/extensions e troca com rollback.
-var CA_VERSION = "0.68.0";
-var CA_DISPLAY = "Alpha 0.68";
+var CA_VERSION = "0.69.0";
+var CA_DISPLAY = "Alpha 0.69";
 var CA_REPO = "andreluizferreira1988-coder/orbe-carousel-updates";
 // icon.png entra no atualizador (binario, hash dos bytes): icone novo
 // nao fica preso na instalacao antiga. Arquivo futuro: o canal declara
